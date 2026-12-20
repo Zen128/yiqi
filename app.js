@@ -1,0 +1,1320 @@
+/* Yiqi — the site.
+ * Talks to the Supabase project named in config.js: sign-in is a code sent by email, and
+ * every action is one database function (see server/schema.sql). The page keeps a copy of
+ * what the server last said in `S` and draws everything from that.
+ */
+(() => {
+  'use strict';
+
+  const CFG = window.YIQI || {};
+
+  // SBB Friends Day Pass: one pass, up to 4 travellers. Check sbb.ch before launch.
+  const FDP_PRICE = 80; // CHF
+  const FDP_SEATS = 4;
+
+  const TYPES = {
+    meal:   { icon: '🍜', en: 'Meal',   zh: '吃饭', ph: '例如：食堂午饭，随便聊聊' },
+    coffee: { icon: '☕', en: 'Coffee', zh: '咖啡', ph: '例如：下午喝杯咖啡，没有固定话题' },
+    trip:   { icon: '🏔️', en: 'Trip',   zh: '出行', ph: '例如：周六去徒步，一起拼天票' },
+  };
+  // "Count me in": no host. Sign up once for next week; tables are set on the Sunday evening before.
+  const SLOTS = [
+    { key: 'lunch',  type: 'meal',   icon: '🍜', en: 'Lunch',  zh: '午饭', time: '12:30' },
+    { key: 'coffee', type: 'coffee', icon: '☕', en: 'Coffee', zh: '咖啡', time: '16:00' },
+  ];
+  const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五'];
+  const DAY_INDEXES = [0, 1, 2, 3, 4]; // Monday … Friday
+  const TABLE_MAX = 4;
+  const DRAW_HOUR = 20; // on the Sunday before the week
+  // People are only grouped with others in the same area (the meeting points live on the server).
+  const AREAS = {
+    zentrum: { city: 'zurich', label: 'Zentrum' },
+    hoengg:  { city: 'zurich', label: 'Hönggerberg' },
+    irchel:  { city: 'zurich', label: 'Irchel' },
+    epfl:    { city: 'lausanne', label: 'EPFL' },
+    unil:    { city: 'lausanne', label: 'UNIL' },
+  };
+  const CITIES = {
+    zurich: {
+      label: 'Zürich', unis: 'ETH · UZH',
+      headline: 'Mensa tastes better together.', fit: 13.1, // fit: line width ÷ font size
+      placePh: 'ETH Polymensa 入口',
+    },
+    lausanne: {
+      label: 'Lausanne', unis: 'EPFL · UNIL',
+      headline: 'The cafeteria tastes better together.', fit: 16.0,
+      placePh: 'EPFL Esplanade',
+    },
+  };
+  const EN_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const ZH_DAYS = '日一二三四五六';
+  const OVER_MS = 60 * 60 * 1000; // an activity counts as over an hour after it starts
+  const DAYS_AHEAD = 60;          // how far ahead an activity can be created
+  const MINUTES = ['00', '15', '30', '45'];
+  const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December'];
+  const GUEST_NOTE = '需要学校邮箱 · 下面的活动都可以加入';
+  const TROUBLE = '网络不太好，请再试一次。';
+
+  // ---------- what this browser remembers ----------
+
+  const store = {
+    get(key, fallback) {
+      try {
+        const raw = localStorage.getItem('yiqi.' + key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch { return fallback; }
+    },
+    set(key, value) {
+      try {
+        if (value === null) localStorage.removeItem('yiqi.' + key);
+        else localStorage.setItem('yiqi.' + key, JSON.stringify(value));
+      } catch { /* private mode */ }
+    },
+  };
+  const isRecord = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const getList = key => { const v = store.get(key, []); return Array.isArray(v) ? v : []; };
+
+  let session = store.get('session', null); // { access_token, refresh_token, expires_at }
+  if (!isRecord(session) || typeof session.refresh_token !== 'string') session = null;
+
+  let city = store.get('city', 'zurich');
+  if (!CITIES[city]) city = 'zurich';
+  const firstArea = c => Object.keys(AREAS).find(k => AREAS[k].city === c);
+  let area = store.get('area', 'zentrum');
+  if (!AREAS[area] || AREAS[area].city !== city) area = firstArea(city);
+  // slot key -> the weekdays ticked before signing up (none ticked = any day is fine)
+  const picks = (() => { const v = store.get('picks', {}); return isRecord(v) ? v : {}; })();
+  for (const slot of SLOTS) {
+    const ticked = Array.isArray(picks[slot.key]) ? picks[slot.key] : [];
+    picks[slot.key] = DAY_INDEXES.filter(k => ticked.includes(k));
+  }
+  const folded = new Set(getList('folded'));     // "Meet again" cards I folded away
+  const seen = new Set(getList('seen'));         // "Meet again" cards I have looked at
+  const announced = new Set(getList('tables'));  // tables I have already been told about
+
+  // What the server last said (see public.state in server/schema.sql).
+  let S = { me: null, activities: [], counts: {}, signups: [], standing: [], met: [], openWeek: null, drawAt: null };
+  let me = null;       // S.me: { id, name, dept, uni, email }; uni is empty for a 校外用户
+  let loaded = false;  // the first answer has arrived
+  let offline = false; // the last attempt to reach the server failed
+  let threads = {};    // activity id -> chat messages
+  let openId = null;   // the activity whose sheet is open
+
+  let view = 'plaza';
+  let filter = 'all';
+  let pending = null; // action to resume after sign-up
+  let draft = null;   // sign-up details while the emailed code is awaited: { name, dept, email }
+  let busy = false;   // one action at a time
+
+  // ---------- helpers ----------
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const pad = n => String(n).padStart(2, '0');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // First visible character of a nickname, for the avatar (an emoji is several code units).
+  function initial(name) {
+    const text = String(name || '').trim();
+    if (!text) return '?';
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      return [...new Intl.Segmenter().segment(text)][0].segment;
+    }
+    return Array.from(text)[0];
+  }
+
+  const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const dayDiff = d => Math.round((startOfDay(d) - startOfDay(new Date())) / 864e5);
+  const isoDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const fmtTime = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const localDay = iso => new Date(iso + 'T00:00');
+  const addDays = (day, n) => {
+    const d = startOfDay(day);
+    d.setDate(d.getDate() + n);
+    return d;
+  };
+
+  function fmtDay(d) {
+    const diff = dayDiff(d);
+    if (diff === 0) return 'Today 今天';
+    if (diff === 1) return 'Tomorrow 明天';
+    if (diff === -1) return 'Yesterday 昨天';
+    return `${EN_DAYS[d.getDay()]} 周${ZH_DAYS[d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}`;
+  }
+
+  // ---------- talking to the server ----------
+
+  function setSession(data) {
+    session = data && data.access_token ? {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
+    } : null;
+    store.set('session', session);
+  }
+
+  async function authCall(path, body, bearer) {
+    const r = await fetch(`${CFG.url}/auth/v1/${path}`, {
+      method: 'POST',
+      headers: { apikey: CFG.key, 'Content-Type': 'application/json', ...(bearer && { Authorization: `Bearer ${bearer}` }) },
+      body: JSON.stringify(body || {}),
+    });
+    const text = await r.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+    if (!r.ok) {
+      const error = new Error((data && (data.msg || data.message || data.error_description)) || 'auth');
+      error.status = r.status;
+      error.code = data && (data.error_code || data.code);
+      throw error;
+    }
+    return data;
+  }
+
+  // Sessions last an hour and are renewed with the refresh token (one renewal at a time).
+  let refreshing = null;
+  function refresh() {
+    if (!refreshing) {
+      refreshing = authCall('token?grant_type=refresh_token', { refresh_token: session.refresh_token })
+        .then(setSession, error => {
+          if (error.status && error.status < 500) setSession(null); // signed out elsewhere, or expired
+          throw error;
+        })
+        .finally(() => { refreshing = null; });
+    }
+    return refreshing;
+  }
+
+  async function accessToken() {
+    if (session && session.expires_at * 1000 - Date.now() < 60 * 1000) {
+      try { await refresh(); } catch { /* carry on as far as we can */ }
+    }
+    return session ? session.access_token : null;
+  }
+
+  async function rpc(fn, args, again = true) {
+    const token = await accessToken();
+    const r = await fetch(`${CFG.url}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: { apikey: CFG.key, 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+      body: JSON.stringify(args || {}),
+    });
+    if (r.status === 401 && token && again) {
+      try { await refresh(); } catch { setSession(null); }
+      return rpc(fn, args, false);
+    }
+    const text = await r.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+    if (!r.ok) {
+      const error = new Error((data && data.message) || TROUBLE);
+      error.status = r.status;
+      error.server = !!(data && data.code === 'P0001' && data.message); // refused, in words meant for people
+      throw error;
+    }
+    return data;
+  }
+
+  // `signedIn`: whether the request this answers was sent as a signed-in user.
+  function applyState(data, signedIn) {
+    S = { ...S, ...data };
+    me = isRecord(S.me) ? S.me : null;
+    // Signed in but never finished signing up (and not in the middle of it): start over.
+    if (signedIn && session && S.authed && !me && !draft) setSession(null);
+    for (const slot of SLOTS) {
+      const mine = signupFor(slot.key);
+      if (mine) picks[slot.key] = DAY_INDEXES.filter(k => mine.days.includes(k));
+    }
+    // Good news once: a table was set for me since I last looked.
+    const fresh = S.activities.filter(a => a.matched && a.in && !announced.has(a.id));
+    if (fresh.length) {
+      for (const a of fresh) announced.add(a.id);
+      store.set('tables', [...announced].slice(-40));
+      toast('You have a table 凑齐了');
+    }
+  }
+
+  // Ask the server for everything again; only the latest answer counts.
+  let syncSeq = 0;
+  async function sync() {
+    const mine = ++syncSeq;
+    const signedIn = !!session;
+    try {
+      const data = await rpc('state', { p_city: city });
+      if (mine !== syncSeq) return;
+      offline = false;
+      loaded = true;
+      applyState(data, signedIn);
+    } catch {
+      if (mine !== syncSeq) return;
+      offline = true;
+    }
+    render();
+  }
+
+  // Run one action against the server, then refresh. Refusals are shown as they come.
+  async function act(work) {
+    if (busy) return;
+    busy = true;
+    try {
+      await work();
+    } catch (error) {
+      toast(error.server ? error.message : TROUBLE);
+      await sync();
+    } finally {
+      busy = false;
+    }
+  }
+
+  // ---------- data ----------
+
+  function allActivities() {
+    const cutoff = Date.now() - OVER_MS; // keep visible for an hour after start
+    return S.activities
+      .filter(a => new Date(a.when).getTime() > cutoff)
+      .sort((a, b) => new Date(a.when) - new Date(b.when));
+  }
+
+  const findActivity = id => allActivities().find(a => a.id === id);
+  const isIn = a => !!a.mine || !!a.in;
+  // Seats taken: the people in it, plus the one a "Meet again" plan is kept for.
+  const taken = a => a.members.length + (a.pending ? 1 : 0);
+
+  // A 校外用户 signed up with an email that is not a university one. They can join and post
+  // activities, but "Count me in" is for verified users only.
+  const isGuest = () => !!(me && !me.uni);
+
+  // What stands next to a name: the university behind a verified email, or 校外用户.
+  const badgeOf = p => p.uni || '校外用户';
+
+  function verifiedHTML(p) {
+    return p.uni ? `<span class="verified">${esc(p.uni)} ✓</span>` : '<span class="verified guest">校外用户</span>';
+  }
+
+  // ---------- "Count me in" ----------
+
+  // Tables for a week are set the evening before its Monday.
+  const drawTime = monday => {
+    const d = addDays(monday, -1);
+    d.setHours(DRAW_HOUR);
+    return d;
+  };
+
+  // The Monday of the week that sign-up is open for (the server's word, once it has spoken).
+  function openWeek() {
+    if (S.openWeek) return localDay(S.openWeek);
+    const today = startOfDay(new Date());
+    const monday = addDays(today, (8 - today.getDay()) % 7 || 7);
+    return Date.now() < drawTime(monday).getTime() ? monday : addDays(monday, 7);
+  }
+
+  // My sign-up for the open week, and my weekly sign-up, for lunch or coffee.
+  const signupFor = key => S.signups.find(s => s.slot === key && s.week === S.openWeek);
+  const standingFor = key => S.standing.find(s => s.slot === key);
+
+  // ---------- "Meet again" ----------
+  // After an activity I can quietly pick who I would like to meet again. Nobody is told
+  // unless they picked me too; then either of us can set a time, which is an ordinary activity.
+
+  // Cards still worth showing: with someone I have not set a time with yet.
+  const openMet = () => S.met
+    .filter(m => Array.isArray(m.people) && m.people.some(p => p.pick !== 'invited'))
+    .sort((a, b) => new Date(b.when) - new Date(a.when));
+
+  function findMet(id, who) {
+    const entry = S.met.find(m => m.id === id);
+    const person = entry && entry.people.find(p => p.id === who);
+    return person ? { entry, person } : null;
+  }
+
+  function pickAgain(id, who) {
+    const found = findMet(id, who);
+    if (!found || !me) return;
+    const { person } = found;
+    if (person.pick === 'mutual' || person.pick === 'invited') return;
+    act(async () => {
+      const result = await rpc('pick', { p_activity: id, p_who: who });
+      await sync();
+      if (result === 'mutual') toast(`你和 ${person.name} 都想再约一次 🎉`);
+      else if (result === 'sent') toast('已记下 · 互选了才会通知');
+    });
+  }
+
+  function hideMet(id) {
+    if (!folded.delete(id)) folded.add(id); // fold or unfold
+    store.set('folded', [...folded].slice(-60));
+    render();
+  }
+
+  function metCardHTML(m) {
+    const d = new Date(m.when);
+    const done = folded.has(m.id);
+    const rows = m.people.map(p => {
+      const at = `data-id="${esc(m.id)}" data-key="${esc(p.id)}"`;
+      let control;
+      if (p.pick === 'invited') control = '<span class="btn-join in">已约 ✓</span>';
+      else if (p.pick === 'mutual') control = `<button class="btn-join invite" data-action="invite" ${at}>邀请</button>`;
+      else if (p.pick === 'sent') control = `<button class="btn-join in" aria-pressed="true" data-action="again" ${at}>已选 ✓</button>`;
+      else control = `<button class="btn-join" aria-pressed="false" data-action="again" ${at}>再约</button>`;
+      return `
+        <div class="again-row">
+          <span class="avatar sm">${esc(initial(p.name))}</span>
+          <span class="again-name">${esc(p.name)}${verifiedHTML(p)}
+            ${p.pick === 'mutual' ? '<small>你们都想再约一次</small>' : ''}</span>
+          ${control}
+        </div>`;
+    }).join('');
+    return `
+      <article class="card met${done ? ' folded' : ''}">
+        <div class="card-top">${tagHTML(m)}<span class="time">${fmtDay(d)}</span></div>
+        <h3>${esc(m.title)}</h3>
+        ${done ? '' : rows}
+        <button class="link met-hide" aria-expanded="${!done}" data-action="met-hide" data-id="${esc(m.id)}">${done ? `展开 · ${m.people.length} 人` : '收起'}</button>
+      </article>`;
+  }
+
+  function againHTML() {
+    const cards = openMet();
+    if (!cards.length) return '';
+    return `<h2 class="group-title" id="again">Meet again</h2>
+            <p class="again-note">上次没聊完，或者想多认识对方一点，要不要再约一次？<br>悄悄选，只有对方也选了你，你们才会互相知道。</p>
+            <div class="list">${cards.map(metCardHTML).join('')}</div>`;
+  }
+
+  // ---------- rendering ----------
+
+  function tagHTML(a) {
+    const t = TYPES[a.type] || TYPES.meal;
+    return `<span class="tag tag-${esc(a.type)}">${t.icon} ${t.en} ${t.zh}</span>` +
+      (a.fdp ? '<span class="tag tag-fdp">Friends Day Pass</span>' : '');
+  }
+
+  const mmdd = d => `${d.getMonth() + 1}/${d.getDate()}`;
+  const weekRange = monday => `${mmdd(monday)}–${mmdd(addDays(monday, 4))}`;
+
+  // One row of "Count me in". `mine` is my sign-up shown in this row, if any; on the plaza a
+  // row is the open week in the chosen area, under "Mine" it is wherever I signed up.
+  function poolRowHTML(slot, where, week, mine, showArea) {
+    const monday = localDay(week);
+    const closes = mine && mine.drawAt ? new Date(mine.drawAt) : (S.drawAt && week === S.openWeek ? new Date(S.drawAt) : drawTime(monday));
+    const drawing = Date.now() >= closes.getTime(); // Sunday evening has passed: tables are being set
+    const count = (S.counts[`${slot.key}-${where}`] || 0);
+    const every = standingFor(slot.key);
+    const at = `data-key="${slot.key}" data-area="${where}"`;
+
+    let status, button;
+    if (drawing) {
+      status = '正在凑桌…';
+      button = '<span class="btn-join in">已加入 ✓</span>';
+    } else {
+      const drawAt = `${dayDiff(closes) === 0 ? '今晚' : '周日'} ${pad(DRAW_HOUR)}:00`;
+      status = `${count} 人想约 · ${drawAt} ${mine ? '出结果' : '凑桌'}`;
+      button = mine
+        ? `<button class="btn-join in" data-action="pool-out" ${at}>已加入 ✓</button>`
+        : isGuest()
+          ? '<button class="btn-join locked" data-action="students-only">仅限校内</button>'
+          : `<button class="btn-join plus-one" data-action="pool-in" ${at} aria-label="+1 算我一个">+1</button>`;
+    }
+    const ticked = mine ? mine.days : picks[slot.key];
+    const days = isGuest() || drawing ? '' : `
+        <div class="pool-days" aria-label="Days 哪几天可以">
+          ${WEEKDAYS.map((label, k) => {
+            const on = ticked.includes(k);
+            return `<button class="chip sm day${on ? ' on' : ''}" aria-pressed="${on}" data-action="day" data-key="${slot.key}" data-day="${k}">${label}</button>`;
+          }).join('')}
+        </div>`;
+    return `
+      <div class="pool-row">
+        <span class="pool-icon">${slot.icon}</span>
+        <div class="pool-info">
+          <strong>${slot.en} <small>${slot.zh} · ${showArea ? `${weekRange(monday)} · ${AREAS[where] ? AREAS[where].label : ''}` : slot.time}</small></strong>
+          <span>${status}</span>
+          ${(mine || every) && !drawing ? `<button class="repeat${every ? ' on' : ''}" aria-pressed="${!!every}" data-action="repeat" data-key="${slot.key}">每周都 +1${every ? ' ✓' : ''}</button>` : ''}
+        </div>
+        ${button}${days}
+      </div>`;
+  }
+
+  function poolHTML() {
+    // The main thing on the plaza: always shown, whatever the filter below it says.
+    const monday = openWeek();
+    const week = S.openWeek || isoDate(monday);
+    return `
+      <section class="pool main">
+        <div class="pool-head">
+          <strong>Count me in <small>${dayDiff(monday) <= 7 ? '下周 · ' : ''}${weekRange(monday)}</small></strong>
+          <ul>
+            <li>不用发起，每周报一次名，也可以设成每周自动</li>
+            <li>选好校区和日子，日子可多选，不选就是都可以</li>
+            <li>周日 ${pad(DRAW_HOUR)}:00 凑桌（2–${TABLE_MAX} 人），邮件通知，前一天提醒</li>
+            <li>仅限学校邮箱认证的用户</li>
+          </ul>
+        </div>
+        <div class="pool-areas" aria-label="Area 校区">
+          <span>📍</span>
+          ${Object.entries(AREAS).filter(([, a]) => a.city === city).map(([k, a]) =>
+            `<button class="chip sm${area === k ? ' on' : ''}" data-action="area" data-area="${k}">${a.label}</button>`
+          ).join('')}
+        </div>
+        ${SLOTS.map(slot => {
+          const mine = signupFor(slot.key);
+          return poolRowHTML(slot, area, week, mine && mine.area === area ? mine : null);
+        }).join('')}
+      </section>`;
+  }
+
+  // Every week I am signed up for, wherever that is.
+  function waitingHTML() {
+    const rows = [...S.signups]
+      .sort((a, b) => a.week.localeCompare(b.week) || SLOTS.findIndex(s => s.key === a.slot) - SLOTS.findIndex(s => s.key === b.slot))
+      .map(entry => {
+        const slot = SLOTS.find(s => s.key === entry.slot);
+        return slot ? poolRowHTML(slot, entry.area, entry.week, entry, true) : '';
+      });
+    return rows.join('');
+  }
+
+  function seatsHTML(a) {
+    const n = taken(a);
+    let dots = '';
+    for (let i = 0; i < a.cap; i++) dots += `<i class="dot${i < n ? ' on' : ''}"></i>`;
+    return `<span class="seats" aria-label="${n} of ${a.cap}">${dots}<span>${n}/${a.cap}</span></span>`;
+  }
+
+  // Seats I could still take (the kept seat of a "Meet again" plan is mine if it is for me).
+  const freeFor = a => a.cap - a.members.length - (a.pending && !a.invitedMe ? 1 : 0);
+
+  function joinButtonHTML(a) {
+    if (a.mine) return '<span class="btn-join in">Host 发起人</span>';
+    if (a.in) return '<span class="btn-join in">已加入</span>';
+    if (freeFor(a) <= 0) return '<span class="btn-join full">Full 已满</span>';
+    return `<button class="btn-join plus-one" data-action="join" data-id="${esc(a.id)}" aria-label="+1 加入">+1</button>`;
+  }
+
+  function cardHTML(a, showDay) {
+    const d = new Date(a.when);
+    const host = a.members.find(p => p.host);
+    const time = showDay ? `${fmtDay(d)} · ${fmtTime(d)}` : fmtTime(d);
+    return `
+      <article class="card" tabindex="0" data-action="open" data-id="${esc(a.id)}">
+        <div class="card-top">${tagHTML(a)}<span class="time">${time}</span></div>
+        <h3>${esc(a.title)}</h3>
+        <p class="meta">📍 ${esc(a.place)}</p>
+        <div class="card-bottom">
+          <span class="host">${host ? esc(host.name) + verifiedHTML(host) : 'No host 没有发起人'}</span>
+          ${seatsHTML(a)}
+          ${joinButtonHTML(a)}
+        </div>
+      </article>`;
+  }
+
+  function renderPlaza() {
+    const items = allActivities().filter(a => a.city === city && (filter === 'all' || a.type === filter));
+    const groups = [
+      ['Today', '今天', items.filter(a => dayDiff(new Date(a.when)) <= 0), false],
+      ['Tomorrow', '明天', items.filter(a => dayDiff(new Date(a.when)) === 1), false],
+      ['Coming up', '接下来', items.filter(a => dayDiff(new Date(a.when)) >= 2), true],
+    ];
+    const chips = [['all', 'All 全部'], ...Object.entries(TYPES)
+      .map(([k, t]) => [k, `${t.icon} ${t.en} ${t.zh}`])];
+
+    let html = `
+      <section class="hero">
+        <h1 style="--fit: ${CITIES[city].fit}">${CITIES[city].headline}</h1>
+        <p>反正都要吃饭，不如一起？</p>
+      </section>
+      ${poolHTML()}
+      <div class="section-head">
+        <h2>Activities <small>大家发起的活动</small></h2>
+        <p>不想等到下周？直接加入，或者自己发起一个。</p>
+      </div>
+      <div class="filters" role="tablist">
+        ${chips.map(([k, label]) =>
+          `<button class="chip${filter === k ? ' on' : ''}" data-action="filter" data-filter="${k}">${label}</button>`
+        ).join('')}
+      </div>`;
+
+    for (const [en, zh, list, showDay] of groups) {
+      if (!list.length) continue;
+      html += `<h2 class="group-title">${en} <small>${zh} · ${list.length}</small></h2>
+               <div class="list">${list.map(a => cardHTML(a, showDay)).join('')}</div>`;
+    }
+
+    if (!loaded) {
+      html += offline
+        ? `<p class="empty"><b>Can't connect.</b>连不上服务器，稍后再试。</p>
+           <div class="list"><button class="btn quiet" data-action="retry">Retry 重试</button></div>`
+        : '<p class="empty"><b>Loading…</b>正在加载。</p>';
+    } else if (items.length) {
+      html += '<p class="end-note"><b>That\'s everything.</b>就这些了，一起见面吧。</p>';
+    } else {
+      html += `<p class="empty"><b>Nothing here yet.</b>还没有人发起，不如你来开个头？</p>
+         <div class="list"><button class="btn" data-action="create">Create 发起活动</button></div>`;
+    }
+    html += `<p class="foot">Yiqi 是学生自发的项目，与 ETH、UZH、EPFL、UNIL 没有隶属关系。<br>
+      <a href="privacy.html">Privacy 隐私</a> · <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a></p>`;
+    return html;
+  }
+
+  function renderMine() {
+    if (!me) {
+      return `
+        <p class="empty"><b>Hello there.</b>加入或发起一个活动后，它们会出现在这里。</p>
+        <div class="list"><button class="btn" data-action="signup">Sign in 登录 / 注册</button></div>`;
+    }
+    const all = allActivities();
+    const mine = all.filter(isIn);
+    const hosting = mine.filter(a => a.mine);
+    const going = mine.filter(a => !a.mine);
+    const invites = all.filter(a => a.invitedMe && !a.in);
+    let html = `
+      <div class="profile">
+        <span class="avatar">${esc(initial(me.name))}</span>
+        <div class="profile-info">
+          <strong>${esc(me.name)}${verifiedHTML(me)}</strong>
+          <span>${esc(me.dept || me.email)}</span>
+        </div>
+        <button class="link" data-action="signout">Sign out 退出</button>
+      </div>`;
+    if (invites.length) {
+      html += `<h2 class="group-title">Invitations <small>邀请你的</small></h2>
+               <div class="list">${invites.map(a => cardHTML(a, true)).join('')}</div>`;
+    }
+    if (S.signups.length) {
+      html += `<h2 class="group-title">Waiting <small>等凑桌</small></h2>
+               <section class="pool">${waitingHTML()}</section>`;
+    }
+    if (hosting.length) {
+      html += `<h2 class="group-title">Hosting <small>我发起的</small></h2>
+               <div class="list">${hosting.map(a => cardHTML(a, true)).join('')}</div>`;
+    }
+    if (going.length) {
+      html += `<h2 class="group-title">Joined <small>我加入的</small></h2>
+               <div class="list">${going.map(a => cardHTML(a, true)).join('')}</div>`;
+    }
+    if (!mine.length && !S.signups.length && !invites.length) {
+      html += `<p class="empty"><b>No plans yet.</b>还没有安排，去广场看看？</p>
+               <div class="list"><button class="btn quiet" data-action="nav" data-view="plaza">Plaza 去广场</button></div>`;
+    }
+    html += againHTML();
+    html += '<p class="foot"><button class="link" data-action="delete-account">Delete account 注销账号</button></p>';
+    return html;
+  }
+
+  function render() {
+    if (view === 'mine') {
+      let news = false;
+      for (const m of openMet()) {
+        if (!seen.has(m.id)) { seen.add(m.id); news = true; }
+      }
+      if (news) store.set('seen', [...seen].slice(-60));
+    }
+    $('#main').innerHTML = view === 'plaza' ? renderPlaza() : renderMine();
+    // A dot on the Mine tab: someone invited me, or there is someone I could meet again.
+    const news = openMet().some(m => !seen.has(m.id)) || allActivities().some(a => a.invitedMe && !a.in);
+    $('.tab[data-view="mine"]').classList.toggle('news', news);
+    $('#city-chip').textContent = `${CITIES[city].label} ▾`;
+    // The filter row scrolls sideways on a phone: keep the chosen chip in view.
+    const chosen = $('.filters .chip.on');
+    if (chosen) {
+      const row = chosen.parentElement;
+      row.scrollLeft = chosen.offsetLeft - row.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2;
+    }
+    document.querySelectorAll('.tab').forEach(t =>
+      t.classList.toggle('on', t.dataset.view === view));
+  }
+
+  // ---------- sheet ----------
+
+  const backdrop = $('#backdrop');
+  const sheet = $('#sheet');
+
+  function openSheet(html) {
+    sheet.innerHTML = `<div class="grabber"></div>${html}`;
+    sheet.scrollTop = 0;
+    backdrop.classList.add('open');
+    document.body.classList.add('sheet-open'); // moves the toast clear of the sheet
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeSheet() {
+    openId = null;
+    backdrop.classList.remove('open');
+    document.body.classList.remove('sheet-open');
+    document.body.style.overflow = '';
+  }
+
+  // The user closed the sheet themselves: forget whatever was waiting on it.
+  function dismissSheet() {
+    pending = null;
+    draft = null;
+    closeSheet();
+  }
+
+  const closeButton = '<button class="close" data-action="close" aria-label="Close 关闭">✕</button>';
+
+  function openDetail(id) {
+    const a = findActivity(id);
+    if (!a) return closeSheet();
+    const d = new Date(a.when);
+    const free = freeFor(a);
+    const inIt = isIn(a);
+
+    let action;
+    if (a.mine) action = `<button class="link sheet-link" data-action="cancel" data-id="${esc(a.id)}">Cancel activity 取消活动</button>`;
+    else if (inIt) action = `<button class="link sheet-link" data-action="leave" data-id="${esc(a.id)}">${a.matched ? "Can't make it 来不了" : 'Leave 退出活动'}</button>`;
+    else if (free <= 0) action = '<button class="btn" disabled>Full 已满</button>';
+    else action = `<button class="btn plus-one" data-action="join" data-id="${esc(a.id)}" aria-label="+1 加入">+1</button>`;
+
+    const who = (p, role) => `
+        <span class="who">
+          <span class="avatar sm">${esc(initial(p.name))}</span>${esc(p.name)}
+          <small>${[badgeOf(p), role].filter(Boolean).join(' · ')}</small>
+        </span>`;
+    const peopleHTML = a.members.map(p => who(p, p.me ? '你' : p.host ? '发起人' : '')).join('') +
+      (a.pending ? who(a.pending, a.pending.me ? '邀请了你' : '已邀请') : '') +
+      Array.from({ length: Math.max(a.cap - taken(a), 0) }, () =>
+        '<span class="who open"><span class="avatar sm ghost"></span><small>空位</small></span>').join('');
+
+    openSheet(`
+      <div class="sheet-head"><div class="card-top">${tagHTML(a)}</div>${closeButton}</div>
+      <h2>${esc(a.title)}</h2>
+      <p class="sheet-when">${fmtDay(d)} · ${fmtTime(d)} · ${esc(a.place)}</p>
+      ${a.note ? `<div class="note">${esc(a.note)}</div>` : ''}
+      ${a.matched && me ? `<div class="box box-mail">
+          <strong>Email 邮件通知和提醒</strong>
+          凑桌结果已发到 ${esc(me.email)}，见面前一天再提醒一次。
+        </div>` : ''}
+      ${a.fdp ? `<div class="box box-fdp">
+          <strong>Friends Day Pass · CHF ${FDP_PRICE}</strong>
+          一张票最多 ${FDP_SEATS} 人同行，坐满每人约 CHF ${FDP_PRICE / FDP_SEATS}。限 25 岁以下，具体规则以 SBB 官网为准。
+        </div>` : ''}
+      <p class="section-label">Who's going 谁会来 · ${taken(a)}/${a.cap}</p>
+      <div class="people">${peopleHTML}</div>
+      ${inIt ? chatHTML(a) : ''}
+      ${action}`);
+    openId = a.id;
+    if (inIt) loadThread(a.id);
+  }
+
+  // ---------- the temporary chat ----------
+
+  function chatBodyHTML(id) {
+    const messages = threads[id];
+    if (!messages) return '<p class="chat-empty">…</p>';
+    if (!messages.length) return '<p class="chat-empty">还没有人说话。</p>';
+    return messages.map(m => `
+          <div class="msg${m.me ? ' me' : ''}">${m.me ? '' : `<small>${esc(m.name)}</small>`}${esc(m.text)}</div>`).join('');
+  }
+
+  function chatHTML(a) {
+    return `
+      <p class="section-label">Chat 临时聊天 · 活动结束后消失</p>
+      <div class="chat" id="chat">${chatBodyHTML(a.id)}</div>
+      <form class="chat-form" id="chat-form" data-id="${esc(a.id)}">
+        <input type="text" name="text" maxlength="200" placeholder="说一声，比如“我到了”" autocomplete="off" aria-label="Message 消息">
+        <button class="btn-join" type="submit">Send 发送</button>
+      </form>`;
+  }
+
+  // Fetch the thread and show it, leaving whatever is being typed alone.
+  async function loadThread(id, toEnd) {
+    let messages;
+    try { messages = await rpc('thread', { p_id: id }); } catch { return; }
+    if (!Array.isArray(messages)) return;
+    const changed = JSON.stringify(threads[id] || null) !== JSON.stringify(messages);
+    threads[id] = messages;
+    const box = $('#chat');
+    if (openId !== id || !box || !backdrop.classList.contains('open')) return;
+    if (changed) box.innerHTML = chatBodyHTML(id);
+    if (toEnd) sheet.scrollTop = sheet.scrollHeight;
+  }
+
+  function submitChat(form) {
+    const id = form.dataset.id;
+    const input = form.elements.text;
+    const text = input.value.trim();
+    if (!text || !me) return;
+    act(async () => {
+      await rpc('say', { p_id: id, p_text: text });
+      input.value = '';
+      await loadThread(id, true);
+    });
+  }
+
+  function openCity() {
+    openSheet(`
+      <div class="sheet-head"><h2>City 城市</h2>${closeButton}</div>
+      <div class="cities">
+        ${Object.entries(CITIES).map(([k, c]) => `
+          <button class="city-row${k === city ? ' on' : ''}" data-action="set-city" data-city="${k}">
+            <span><strong>${c.label}</strong><small>${c.unis}</small></span>
+            <span class="city-check">${k === city ? '✓' : ''}</span>
+          </button>`).join('')}
+      </div>`);
+  }
+
+  function setCity(next) {
+    if (!CITIES[next]) return;
+    const changed = next !== city;
+    if (changed) {
+      city = next;
+      area = firstArea(city);
+      filter = 'all';
+      store.set('city', city);
+      store.set('area', area);
+    }
+    closeSheet();
+    view = 'plaza';
+    render();
+    window.scrollTo(0, 0);
+    if (changed) sync();
+  }
+
+  // ---------- signing in ----------
+  // Two steps: who you are, then the code sent to that email address. The same two steps
+  // sign an existing user in again.
+
+  function openSignup(filled = {}) {
+    const value = key => (filled[key] ? ` value="${esc(filled[key])}"` : '');
+    openSheet(`
+      <div class="sheet-head"><h2>Say hello 先认识一下</h2>${closeButton}</div>
+      <p class="sheet-sub">不需要真名、照片或自我介绍，邮箱不会展示给别人。</p>
+      <form id="signup-form" novalidate>
+        <label class="field"><span>Nickname 昵称 · 见面时怎么叫你</span>
+          <input type="text" name="name" maxlength="20" placeholder="小雨 / Leo" autocomplete="nickname"${value('name')} required>
+        </label>
+        <label class="field"><span>Department 院系（选填）</span>
+          <input type="text" name="dept" maxlength="30" placeholder="D-PHYS"${value('dept')}>
+        </label>
+        <label class="field"><span>Email 邮箱</span>
+          <input type="email" name="email" placeholder="you@student.ethz.ch" autocomplete="email" inputmode="email"${value('email')} required>
+        </label>
+        <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Count me in</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities</li></ul>
+        <p class="error" id="signup-error"></p>
+        <button class="btn" type="submit">Continue 继续</button>
+      </form>`);
+  }
+
+  function openVerify() {
+    openSheet(`
+      <div class="sheet-head"><h2>Check your email 查收验证码</h2>${closeButton}</div>
+      <p class="sheet-sub">验证码已发送到 ${esc(draft.email)}。</p>
+      <form id="verify-form" novalidate>
+        <label class="field"><span>Verification code 验证码</span>
+          <input type="text" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位数字" required>
+        </label>
+        <p class="error" id="verify-error"></p>
+        <button class="btn" type="submit">Verify 验证</button>
+        <button type="button" class="link sheet-link" data-action="signup-back">换一个邮箱</button>
+        <p class="hint">没收到？看看垃圾邮件箱，或者 <button type="button" class="link" data-action="resend">重新发送</button>。</p>
+      </form>`);
+    sheet.querySelector('input[name=code]').focus();
+  }
+
+  // Why a code could not be sent or was refused, in words for the person.
+  function authMessage(error, fallback) {
+    if (!error.status) return TROUBLE;
+    if (error.status === 429) return '发送太频繁了，请过一会儿再试。Too many attempts.';
+    if (/expired|invalid/i.test(error.message)) return '验证码不对或已过期，再看一下。That code does not match.';
+    return fallback;
+  }
+
+  async function sendCode(email) {
+    await authCall('otp', { email, create_user: true });
+  }
+
+  async function submitSignup(form) {
+    const data = new FormData(form);
+    const name = data.get('name').trim();
+    const dept = data.get('dept').trim();
+    const email = data.get('email').trim().toLowerCase();
+    const error = $('#signup-error');
+    if (!name) return void (error.textContent = '请填写昵称。Please enter a nickname.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void (error.textContent = '请填写邮箱。Please enter your email.');
+    if (busy) return;
+    busy = true;
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      await sendCode(email);
+      draft = { name, dept, email };
+      openVerify();
+    } catch (e) {
+      error.textContent = authMessage(e, '验证码没发出去，请检查邮箱地址。Could not send the code.');
+      button.disabled = false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function resendCode() {
+    if (!draft || busy) return;
+    busy = true;
+    try {
+      await sendCode(draft.email);
+      toast('已重新发送');
+    } catch (e) {
+      toast(authMessage(e, '没发出去，请稍后再试。'));
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function submitVerify(form) {
+    if (!draft || busy) return;
+    const code = new FormData(form).get('code').replace(/\s/g, '');
+    const error = $('#verify-error');
+    if (!/^\d{6}$/.test(code)) return void (error.textContent = '请输入 6 位验证码。Enter the 6-digit code.');
+    busy = true;
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      const { name, dept, email } = draft;
+      if (!session) setSession(await authCall('verify', { type: 'email', email, token: code }));
+      await rpc('set_profile', { p_name: name, p_dept: dept });
+      draft = null;
+      await sync();
+      closeSheet();
+      const next = pending;
+      pending = null;
+      busy = false;
+      if (next) next(); else toast(`Welcome 欢迎，${name}`);
+    } catch (e) {
+      error.textContent = e.server ? e.message : authMessage(e, '验证码不对或已过期，再看一下。That code does not match.');
+      if (button.isConnected) button.disabled = false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function signOut() {
+    if (!confirm('Sign out? 确定退出吗？')) return;
+    const token = session && session.access_token;
+    setSession(null);
+    if (token) authCall('logout', {}, token).catch(() => { /* the session is gone here either way */ });
+    me = null;
+    S = { ...S, me: null, signups: [], standing: [], met: [], authed: false };
+    threads = {};
+    view = 'plaza';
+    render();
+    sync();
+  }
+
+  function deleteAccount() {
+    if (!confirm('Delete your account? 确定注销账号吗？\n你的昵称、报名和发起的活动都会被删除，无法恢复。')) return;
+    act(async () => {
+      await rpc('delete_account');
+      setSession(null);
+      me = null;
+      view = 'plaza';
+      await sync();
+      toast('账号已注销');
+    });
+  }
+
+  // ---------- creating an activity ----------
+  // Date and time: two fields that open our own calendar or list of times underneath.
+  // The chosen values live in two hidden inputs, which is what the form submits.
+  let whenOpen = null;  // 'date', 'time' or nothing: which picker is showing
+  let calMonth = null;  // first day of the month the calendar shows
+
+  function whenFieldsHTML(next) {
+    return `
+        <div class="row">
+          <div class="field"><span class="field-label">Date 日期</span>
+            <input type="hidden" name="date" value="${isoDate(next)}">
+            <button type="button" class="when-field" data-action="when" data-part="date" aria-expanded="false"><span id="date-label"></span><i>▾</i></button>
+          </div>
+          <div class="field"><span class="field-label">Time 时间</span>
+            <input type="hidden" name="time" value="${fmtTime(next)}">
+            <button type="button" class="when-field" data-action="when" data-part="time" aria-expanded="false"><span id="time-label"></span><i>▾</i></button>
+          </div>
+        </div>
+        <div class="when-panel" id="when-panel" hidden></div>`;
+  }
+
+  const lastDay = () => {
+    const d = startOfDay(new Date());
+    d.setDate(d.getDate() + DAYS_AHEAD);
+    return d;
+  };
+
+  function calendarHTML(chosen) {
+    const today = startOfDay(new Date());
+    const last = lastDay();
+    const year = calMonth.getFullYear();
+    const month = calMonth.getMonth();
+    const blanks = (calMonth.getDay() + 6) % 7; // weeks start on Monday
+    const count = new Date(year, month + 1, 0).getDate();
+    const days = Array.from({ length: count }, (_, i) => {
+      const d = new Date(year, month, i + 1);
+      const off = d < today || d > last;
+      const cls = `cal-day${isoDate(d) === chosen ? ' on' : ''}${dayDiff(d) === 0 ? ' today' : ''}`;
+      return `<button type="button" class="${cls}"${off ? ' disabled' : ''} data-action="pick-date" data-value="${isoDate(d)}">${i + 1}</button>`;
+    }).join('');
+    const hasPrev = calMonth > new Date(today.getFullYear(), today.getMonth(), 1);
+    const hasNext = new Date(year, month + 1, 1) <= last;
+    return `
+      <div class="cal-head">
+        <strong>${EN_MONTHS[month]} ${year}</strong>
+        <span>
+          <button type="button" class="cal-nav" data-action="cal-move" data-step="-1"${hasPrev ? '' : ' disabled'} aria-label="Previous month 上个月">‹</button>
+          <button type="button" class="cal-nav" data-action="cal-move" data-step="1"${hasNext ? '' : ' disabled'} aria-label="Next month 下个月">›</button>
+        </span>
+      </div>
+      <div class="cal-grid">
+        ${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span>${d}</span>`).join('')}
+        ${'<i></i>'.repeat(blanks)}${days}
+      </div>`;
+  }
+
+  // Times still ahead on the chosen day (every quarter hour).
+  function timeIsPast(date, time) {
+    return new Date(`${date}T${time}`).getTime() <= Date.now();
+  }
+
+  function timesHTML(date, chosen) {
+    const rows = [];
+    for (let h = 0; h < 24; h++) {
+      for (const m of MINUTES) {
+        const t = `${pad(h)}:${m}`;
+        rows.push(`<button type="button" class="time-cell${t === chosen ? ' on' : ''}"${timeIsPast(date, t) ? ' disabled' : ''} data-action="pick-time" data-value="${t}">${t}</button>`);
+      }
+    }
+    return `<div class="time-list" id="time-list">${rows.join('')}</div>`;
+  }
+
+  // Show the hidden date and time on the two fields, and the open picker underneath.
+  function syncWhen() {
+    const form = $('#create-form');
+    if (!form) return;
+    const date = form.elements.date.value;
+    const day = localDay(date);
+    // A time that has already passed on the chosen day moves on to the next quarter hour.
+    if (!isNaN(day) && /^\d\d:\d\d$/.test(form.elements.time.value) && timeIsPast(date, form.elements.time.value)) {
+      const ahead = Array.from({ length: 96 }, (_, i) => `${pad(Math.floor(i / 4))}:${MINUTES[i % 4]}`)
+        .find(t => !timeIsPast(date, t));
+      if (ahead) form.elements.time.value = ahead;
+    }
+    const time = form.elements.time.value;
+    $('#date-label').textContent = isNaN(day) ? '—' : fmtDay(day);
+    $('#time-label').textContent = time || '—';
+    form.querySelectorAll('.when-field').forEach(b => {
+      b.classList.toggle('open', b.dataset.part === whenOpen);
+      b.setAttribute('aria-expanded', b.dataset.part === whenOpen);
+    });
+    const panel = $('#when-panel');
+    panel.hidden = !whenOpen;
+    if (whenOpen === 'date') panel.innerHTML = calendarHTML(date);
+    if (whenOpen === 'time') {
+      panel.innerHTML = timesHTML(date, time);
+      const list = $('#time-list');
+      const target = $('.time-cell.on', list) || $('.time-cell:not(:disabled)', list);
+      if (target) list.scrollTop = target.offsetTop - (list.clientHeight - target.offsetHeight) / 2;
+    }
+    if (whenOpen) panel.scrollIntoView({ block: 'nearest' });
+  }
+
+  function toggleWhen(part) {
+    whenOpen = whenOpen === part ? null : part;
+    const form = $('#create-form');
+    const day = form ? localDay(form.elements.date.value) : new Date(NaN);
+    const shown = isNaN(day) ? new Date() : day;
+    calMonth = new Date(shown.getFullYear(), shown.getMonth(), 1);
+    syncWhen();
+  }
+
+  function moveMonth(step) {
+    if (!calMonth) return;
+    calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + step, 1);
+    syncWhen();
+  }
+
+  function pickWhen(part, value) {
+    const form = $('#create-form');
+    if (!form) return;
+    form.elements[part].value = value;
+    whenOpen = null;
+    syncWhen();
+  }
+
+  // `invite`: someone from "Meet again" who also picked me (see findMet), or nothing.
+  function openCreate(invite) {
+    const now = new Date();
+    const next = new Date(now.getTime() + 60 * 60 * 1000);
+    next.setMinutes(0);
+    openSheet(`
+      <div class="sheet-head"><h2>${invite ? 'Meet again 再约一次' : 'Create 发起活动'}</h2>${closeButton}</div>
+      ${invite ? `<p class="sheet-sub">想和 ${esc(invite.person.name)} 一起做什么？填好后，对方会收到邀请。</p>` : ''}
+      <form id="create-form" novalidate>
+        ${invite ? `<input type="hidden" name="met" value="${esc(invite.entry.id)}">
+                    <input type="hidden" name="who" value="${esc(invite.person.id)}">` : ''}
+        <span class="field-label">Type 类型</span>
+        <div class="seg">
+          ${Object.entries(TYPES).map(([k, t], i) => `
+            <label><input type="radio" name="type" value="${k}"${i === 0 ? ' checked' : ''}>
+              <span>${t.icon} ${t.zh}</span></label>`).join('')}
+        </div>
+        <label class="field"><span>Title 想做什么</span>
+          <input type="text" name="title" maxlength="40" placeholder="${TYPES.meal.ph}" required>
+        </label>
+        ${whenFieldsHTML(next)}
+        <label class="field"><span>Where 在哪里见</span>
+          <input type="text" name="place" maxlength="40" placeholder="${CITIES[city].placePh}" required>
+        </label>
+        <div class="field">
+          <span class="field-label">Group size 人数（含你自己）</span>
+          <div class="seg">
+            ${[2, 3, 4].map(n => `
+              <label><input type="radio" name="cap" value="${n}"${n === (invite ? 2 : 4) ? ' checked' : ''}>
+                <span>${n} 人</span></label>`).join('')}
+          </div>
+        </div>
+        <label class="check" id="fdp-row" hidden>
+          <input type="checkbox" name="fdp">
+          <span><strong>Friends Day Pass 拼天票（限 25 岁以下）</strong><br>一张票最多 ${FDP_SEATS} 人同行，CHF ${FDP_PRICE} 平摊。</span>
+        </label>
+        <label class="field"><span>Note 想说的话（选填）</span>
+          <textarea name="note" maxlength="140" placeholder="不用准备话题，来就好。"></textarea>
+        </label>
+        <p class="error" id="create-error"></p>
+        <button class="btn" type="submit">${invite ? 'Invite 发出邀请' : 'Post 发布'}</button>
+      </form>`);
+    whenOpen = null;
+    syncWhen();
+  }
+
+  async function submitCreate(form) {
+    const data = new FormData(form);
+    const title = data.get('title').trim();
+    const place = data.get('place').trim();
+    const type = data.get('type');
+    const when = new Date(`${data.get('date')}T${data.get('time')}`);
+    const error = $('#create-error');
+    if (!title) return void (error.textContent = '写一句想做什么吧。Add a title.');
+    if (!place) return void (error.textContent = '在哪里见面？Add a place.');
+    if (isNaN(when)) return void (error.textContent = '请选择日期和时间。Pick a date and time.');
+    if (when.getTime() < Date.now()) return void (error.textContent = '时间已经过去了。That time has passed.');
+    if (busy) return;
+
+    const fdp = type === 'trip' && data.get('fdp') === 'on';
+    const invite = findMet(data.get('met'), data.get('who'));
+    busy = true;
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      await rpc('create_activity', {
+        p_city: city, p_type: type, p_title: title, p_place: place,
+        p_when: when.toISOString(),
+        p_cap: fdp ? FDP_SEATS : Number(data.get('cap')),
+        p_note: data.get('note').trim(),
+        p_fdp: fdp,
+        p_met: invite ? invite.entry.id : null,
+        p_who: invite ? invite.person.id : null,
+      });
+      closeSheet();
+      view = 'plaza';
+      filter = 'all';
+      await sync();
+      toast(invite ? `已邀请 ${invite.person.name}` : 'Posted 已发布');
+    } catch (e) {
+      error.textContent = e.server ? e.message : TROUBLE;
+      if (button.isConnected) button.disabled = false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  // ---------- actions ----------
+
+  let toastTimer;
+  function toast(message) {
+    const el = $('#toast');
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function requireMe(action) {
+    if (me) return action();
+    pending = action;
+    openSignup();
+  }
+
+  function join(id) {
+    const a = findActivity(id);
+    if (!a || isIn(a)) return;
+    act(async () => {
+      await rpc('join_activity', { p_id: id });
+      await sync();
+      openDetail(id);
+      toast('已加入');
+    });
+  }
+
+  function leave(id) {
+    const a = findActivity(id);
+    if (!a) return;
+    const isTable = !!a.matched;
+    if (isTable && !confirm("Can't make it? 确定来不了吗？\n同桌的人会收到通知。")) return;
+    act(async () => {
+      await rpc('leave_activity', { p_id: id });
+      delete threads[id];
+      await sync();
+      if (isTable || !findActivity(id)) closeSheet(); else openDetail(id);
+      toast('Left 已退出');
+    });
+  }
+
+  function cancel(id) {
+    if (!confirm('Cancel this activity? 确定取消这个活动吗？')) return;
+    act(async () => {
+      await rpc('cancel_activity', { p_id: id });
+      delete threads[id];
+      closeSheet();
+      await sync();
+      toast('Cancelled 已取消');
+    });
+  }
+
+  function poolIn(key, where) {
+    if (!SLOTS.some(s => s.key === key) || !AREAS[where]) return;
+    if (isGuest()) return toast(GUEST_NOTE);
+    act(async () => {
+      // Joined without choosing a day: any day is fine, so the server ticks them all.
+      await rpc('count_me_in', { p_slot: key, p_area: where, p_days: picks[key] });
+      await sync();
+      toast(`已加入 · ${AREAS[where].label}`);
+    });
+  }
+
+  function toggleDay(key, day) {
+    if (!SLOTS.some(s => s.key === key) || !DAY_INDEXES.includes(day)) return;
+    const mine = signupFor(key);
+    const chosen = new Set(mine ? mine.days : picks[key]);
+    if (!chosen.delete(day)) chosen.add(day);
+    const days = DAY_INDEXES.filter(k => chosen.has(k));
+    if (!mine) {
+      picks[key] = days;
+      store.set('picks', picks);
+      return render();
+    }
+    // Once I am signed up, at least one day has to stay ticked.
+    if (!days.length) return toast('至少留一天');
+    act(async () => {
+      mine.days = days; // shown at once; the server confirms
+      render();
+      await rpc('set_days', { p_slot: key, p_days: days });
+      await sync();
+    });
+  }
+
+  function poolOut(key) {
+    const every = !!standingFor(key);
+    act(async () => {
+      await rpc('count_me_out', { p_slot: key }); // withdrawing also stops the weekly sign-up
+      await sync();
+      toast(every ? '已取消 · 每周 +1 也关了' : 'Removed 已取消');
+    });
+  }
+
+  // "每周都 +1": keep me signed up every week, same campus and days, until I turn it off.
+  function toggleRepeat(key) {
+    const on = !standingFor(key);
+    act(async () => {
+      await rpc('set_standing', { p_slot: key, p_on: on });
+      await sync();
+      toast(on ? '以后每周自动 +1，随时可以关' : '已关闭每周 +1');
+    });
+  }
+
+  // ---------- events ----------
+
+  document.addEventListener('click', e => {
+    if (e.target === backdrop) return dismissSheet();
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const { action, id, key } = el.dataset;
+    if (el.tagName === 'A') e.preventDefault();
+
+    switch (action) {
+      case 'nav': view = el.dataset.view; render(); window.scrollTo(0, 0); break;
+      case 'filter': filter = el.dataset.filter; render(); break;
+      case 'open': openDetail(id); break;
+      case 'join': e.stopPropagation(); requireMe(() => join(id)); break;
+      case 'leave': leave(id); break;
+      case 'cancel': cancel(id); break;
+      case 'pool-in': requireMe(() => poolIn(key, el.dataset.area)); break;
+      case 'pool-out': poolOut(key); break;
+      case 'students-only': toast(GUEST_NOTE); break;
+      case 'repeat': toggleRepeat(key); break;
+      case 'day': toggleDay(key, Number(el.dataset.day)); break;
+      case 'area': area = el.dataset.area; store.set('area', area); render(); break;
+      case 'city': openCity(); break;
+      case 'set-city': setCity(el.dataset.city); break;
+      case 'create': requireMe(openCreate); break;
+      case 'signup': pending = null; openSignup(); break;
+      case 'signup-back': { const filled = draft || {}; draft = null; openSignup(filled); break; }
+      case 'resend': resendCode(); break;
+      case 'signout': signOut(); break;
+      case 'delete-account': deleteAccount(); break;
+      case 'retry': sync(); break;
+      case 'close': dismissSheet(); break;
+      case 'when': toggleWhen(el.dataset.part); break;
+      case 'cal-move': moveMonth(Number(el.dataset.step)); break;
+      case 'pick-date': pickWhen('date', el.dataset.value); break;
+      case 'pick-time': pickWhen('time', el.dataset.value); break;
+      case 'again': pickAgain(id, key); break;
+      case 'invite': openCreate(findMet(id, key)); break;
+      case 'met-hide': hideMet(id); break;
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') dismissSheet();
+    if (e.key === 'Enter' && e.target.classList?.contains('card')) openDetail(e.target.dataset.id);
+  });
+
+  document.addEventListener('submit', e => {
+    e.preventDefault();
+    if (e.target.id === 'signup-form') submitSignup(e.target);
+    if (e.target.id === 'verify-form') submitVerify(e.target);
+    if (e.target.id === 'create-form') submitCreate(e.target);
+    if (e.target.id === 'chat-form') submitChat(e.target);
+  });
+
+  document.addEventListener('change', e => {
+    const form = e.target.closest('#create-form');
+    if (!form) return;
+    if (e.target.name === 'type') {
+      const type = e.target.value;
+      form.elements.title.placeholder = TYPES[type].ph;
+      $('#fdp-row').hidden = type !== 'trip';
+      if (type !== 'trip') form.elements.fdp.checked = false;
+    }
+    if (e.target.name === 'fdp' && e.target.checked) {
+      form.elements.cap.value = String(FDP_SEATS);
+    }
+  });
+
+  // ---------- start ----------
+
+  render();
+  if (CFG.url && CFG.key) sync(); else { offline = true; render(); }
+
+  // Things change while the page stays open: others join, deadlines pass, tables form.
+  // The sheet is left alone, so nothing being typed is lost; an open chat keeps up by itself.
+  setInterval(() => { if (!document.hidden && CFG.url) sync(); }, 30 * 1000);
+  setInterval(() => {
+    if (!document.hidden && openId && backdrop.classList.contains('open') && $('#chat')) loadThread(openId);
+  }, 5 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && CFG.url) sync();
+  });
+})();

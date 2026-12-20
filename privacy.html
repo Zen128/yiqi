@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <script>
+    // always the encrypted address, without www
+    if (/(^|\.)yiqi\.ch$/.test(location.hostname) && (location.protocol !== 'https:' || location.hostname !== 'yiqi.ch'))
+      location.replace('https://yiqi.ch' + location.pathname + location.search + location.hash);
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FAF6EF">
+  <title>Privacy 隐私 — Yiqi</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .doc { padding: 8px 22px 60px; line-height: 1.7; font-size: 15px; }
+    .doc h1 { font-family: var(--serif, Georgia, serif); font-weight: 500; font-size: 26px; margin: 18px 0 4px; }
+    .doc h2 { font-size: 16px; margin: 26px 0 6px; }
+    .doc p, .doc li { color: var(--ink, #2b2622); }
+    .doc ul { padding-left: 20px; margin: 6px 0; }
+    .doc .en { color: var(--muted); font-size: 13.5px; }
+    .doc .date { color: var(--muted); font-size: 13px; margin: 0; }
+    .doc a { color: inherit; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="index.html" aria-label="Yiqi">
+        <svg class="logo" viewBox="0 0 28 28" aria-hidden="true">
+          <g transform="rotate(4 8.4 23)" fill="currentColor"><rect x="6.5" y="11" width="3.8" height="12.5" rx="1.9"/><circle cx="8.4" cy="5.8" r="2.7"/></g>
+          <g transform="rotate(-4 19.6 23)" fill="var(--accent)"><rect x="17.7" y="11" width="3.8" height="12.5" rx="1.9"/><circle cx="19.6" cy="5.8" r="2.7"/></g>
+        </svg>
+        <span class="brand-name">Yi<b>qi</b></span>
+      </a>
+    </header>
+
+    <main class="doc">
+      <h1>Privacy 隐私</h1>
+      <p class="date">2026 年 12 月 · December 2026</p>
+
+      <h2>我们是谁</h2>
+      <p>Yiqi 是学生自发的非商业项目，在苏黎世运营，与 ETH、UZH、EPFL、UNIL 没有隶属关系。有任何问题请写信到 <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a>。</p>
+      <p class="en">Yiqi is a non-commercial project run by students in Zürich. It is independent of ETH, UZH, EPFL and UNIL. Contact: hi@yiqi.ch.</p>
+
+      <h2>我们保存什么</h2>
+      <ul>
+        <li><strong>邮箱</strong>：用来发验证码、凑桌结果和提醒。不会展示给其他用户，也不会用来发广告。</li>
+        <li><strong>昵称和院系</strong>（院系选填），以及由邮箱域名得出的学校。</li>
+        <li><strong>你的活动</strong>：发起和加入的活动、Count me in 的报名、Meet again 里的选择。</li>
+        <li><strong>临时聊天</strong>：只有同一个活动里的人能看到，活动开始几小时后自动删除。</li>
+      </ul>
+      <p class="en">We store your email (for codes, results and reminders; never shown to others, never used for advertising), your nickname, optional department and the university derived from your email domain, the activities you post or join, your Count me in sign-ups and Meet again choices, and the temporary chat of an activity, which only its members can read and which is deleted a few hours after the activity starts.</p>
+
+      <h2>别人能看到什么</h2>
+      <p>在你发起或加入的活动里，别人能看到你的昵称、院系和学校（或“校外用户”）。广场上的活动不登录也能看到。Meet again 的选择只有在双方互选时，对方才会知道。</p>
+      <p class="en">In activities you post or join, others see your nickname, department and university (or “校外用户”). Activities on the plaza are visible without signing in. A Meet again choice is only revealed when it is mutual.</p>
+
+      <h2>数据在哪里</h2>
+      <ul>
+        <li>数据库：Supabase，服务器在苏黎世。</li>
+        <li>邮件发送：Resend（欧盟区域）。</li>
+        <li>网页文件：GitHub Pages。和访问任何网站一样，它会看到你的 IP 地址。</li>
+        <li>域名和邮箱：Infomaniak（瑞士）。</li>
+      </ul>
+      <p>我们不使用广告、统计或追踪工具，也不使用 cookie。你的浏览器只在本机保存登录状态和几项界面偏好。</p>
+      <p class="en">The database is hosted by Supabase in Zürich; emails are sent through Resend (EU region); the pages themselves are served by GitHub Pages, which sees your IP address as any web host does; the domain and mailbox are with Infomaniak (Switzerland). There are no ads, analytics, trackers or cookies. Your browser keeps your sign-in and a few display preferences on your own device.</p>
+
+      <h2>保存多久</h2>
+      <p>结束的活动在 30 天后删除，邮件发送记录保留 30 天。账号信息保留到你注销为止。</p>
+      <p class="en">Finished activities are deleted after 30 days, and the record of emails sent is kept for 30 days. Your account is kept until you delete it.</p>
+
+      <h2>你的权利</h2>
+      <p>你可以随时在“我的”页面底部点“注销账号”，你的昵称、报名和发起的活动会被立即删除。想查看、更正或删除你的数据，也可以写信到 <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a>。</p>
+      <p class="en">You can delete your account at any time at the bottom of the “Mine” page; your nickname, sign-ups and posted activities are removed immediately. To see, correct or delete your data you can also write to hi@yiqi.ch.</p>
+
+      <p class="foot"><a href="index.html">← Back 返回</a></p>
+    </main>
+  </div>
+</body>
+</html>
