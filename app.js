@@ -26,7 +26,7 @@
   const DAY_INDEXES = [0, 1, 2, 3, 4]; // Monday … Friday
   const TABLE_MAX = 4;
   const DRAW_HOUR = 20; // on the Sunday before the week
-  // People are only grouped with others in the same area (the meeting points live on the server).
+  // People are only grouped with others at a campus they ticked (the meeting points live on the server).
   const AREAS = {
     zentrum: { city: 'zurich', label: 'Zentrum' },
     hoengg:  { city: 'zurich', label: 'Hönggerberg' },
@@ -80,9 +80,19 @@
 
   let city = store.get('city', 'zurich');
   if (!CITIES[city]) city = 'zurich';
-  const firstArea = c => Object.keys(AREAS).find(k => AREAS[k].city === c);
-  let area = store.get('area', 'zentrum');
-  if (!AREAS[area] || AREAS[area].city !== city) area = firstArea(city);
+  const areasOf = c => Object.keys(AREAS).filter(k => AREAS[k].city === c);
+  // city -> the campuses ticked there before signing up (always at least one)
+  const areaPicks = (() => {
+    const saved = store.get('areas', {});
+    const old = store.get('area', null); // earlier versions remembered a single campus
+    const out = {};
+    for (const c of Object.keys(CITIES)) {
+      const ticked = isRecord(saved) && Array.isArray(saved[c]) ? saved[c] : (AREAS[old] && AREAS[old].city === c ? [old] : []);
+      out[c] = areasOf(c).filter(k => ticked.includes(k));
+      if (!out[c].length) out[c] = areasOf(c).slice(0, 1);
+    }
+    return out;
+  })();
   // slot key -> the weekdays ticked before signing up (none ticked = any day is fine)
   const picks = (() => { const v = store.get('picks', {}); return isRecord(v) ? v : {}; })();
   for (const slot of SLOTS) {
@@ -94,7 +104,7 @@
   const announced = new Set(getList('tables'));  // tables I have already been told about
 
   // What the server last said (see public.state in server/schema.sql).
-  let S = { me: null, activities: [], counts: {}, signups: [], standing: [], met: [], openWeek: null, drawAt: null };
+  let S = { me: null, activities: [], pool: {}, signups: [], standing: [], met: [], openWeek: null, drawAt: null };
   let me = null;       // S.me: { id, name, dept, uni, email }; uni is empty for a 校外用户
   let loaded = false;  // the first answer has arrived
   let offline = false; // the last attempt to reach the server failed
@@ -222,6 +232,10 @@
     me = isRecord(S.me) ? S.me : null;
     // Signed in but never finished signing up (and not in the middle of it): start over.
     if (signedIn && session && S.authed && !me && !draft) setSession(null);
+    if (!isRecord(S.pool)) S.pool = {};
+    for (const entry of [...S.signups, ...S.standing]) {
+      entry.areas = (Array.isArray(entry.areas) ? entry.areas : []).filter(k => AREAS[k]);
+    }
     for (const slot of SLOTS) {
       const mine = signupFor(slot.key);
       if (mine) picks[slot.key] = DAY_INDEXES.filter(k => mine.days.includes(k));
@@ -312,6 +326,15 @@
   // My sign-up for the open week, and my weekly sign-up, for lunch or coffee.
   const signupFor = key => S.signups.find(s => s.slot === key && s.week === S.openWeek);
   const standingFor = key => S.standing.find(s => s.slot === key);
+  const cityOf = entry => (AREAS[entry.areas[0]] || {}).city;
+  // My sign-ups for the open week in the city on screen.
+  const signupsHere = () => S.signups.filter(s => s.week === S.openWeek && cityOf(s) === city);
+  // The campuses ticked on the plaza: those of my sign-up here, otherwise what I ticked last.
+  function shownAreas() {
+    const mine = signupsHere()[0];
+    return mine ? areasOf(city).filter(k => mine.areas.includes(k)) : areaPicks[city];
+  }
+  const areaLabels = keys => keys.map(k => AREAS[k].label).join(' / ');
 
   // ---------- "Meet again" ----------
   // After an activity I can quietly pick who I would like to meet again. Nobody is told
@@ -394,14 +417,17 @@
   const weekRange = monday => `${mmdd(monday)}–${mmdd(addDays(monday, 4))}`;
 
   // One row of "Count me in". `mine` is my sign-up shown in this row, if any; on the plaza a
-  // row is the open week in the chosen area, under "Mine" it is wherever I signed up.
+  // row is the open week at the ticked campuses, under "Mine" it is wherever I signed up.
   function poolRowHTML(slot, where, week, mine, showArea) {
     const monday = localDay(week);
     const closes = mine && mine.drawAt ? new Date(mine.drawAt) : (S.drawAt && week === S.openWeek ? new Date(S.drawAt) : drawTime(monday));
     const drawing = Date.now() >= closes.getTime(); // Sunday evening has passed: tables are being set
-    const count = (S.counts[`${slot.key}-${where}`] || 0);
+    // Everyone waiting in this row's city, whichever campuses they ticked.
+    const rowCity = (AREAS[where[0]] || {}).city;
+    const count = (Array.isArray(S.pool[slot.key]) ? S.pool[slot.key] : [])
+      .filter(set => Array.isArray(set) && AREAS[set[0]] && AREAS[set[0]].city === rowCity).length;
     const every = standingFor(slot.key);
-    const at = `data-key="${slot.key}" data-area="${where}"`;
+    const at = `data-key="${slot.key}"`;
 
     let status, button;
     if (drawing) {
@@ -428,7 +454,7 @@
       <div class="pool-row">
         <span class="pool-icon">${slot.icon}</span>
         <div class="pool-info">
-          <strong>${slot.en} <small>${slot.zh} · ${showArea ? `${weekRange(monday)} · ${AREAS[where] ? AREAS[where].label : ''}` : slot.time}</small></strong>
+          <strong>${slot.en} <small>${slot.zh} · ${showArea ? `${weekRange(monday)} · ${areaLabels(where)}` : slot.time}</small></strong>
           <span>${status}</span>
           ${(mine || every) && !drawing ? `<button class="repeat${every ? ' on' : ''}" aria-pressed="${!!every}" data-action="repeat" data-key="${slot.key}">每周都 +1${every ? ' ✓' : ''}</button>` : ''}
         </div>
@@ -440,26 +466,28 @@
     // The main thing on the plaza: always shown, whatever the filter below it says.
     const monday = openWeek();
     const week = S.openWeek || isoDate(monday);
+    const shown = shownAreas();
     return `
       <section class="pool main">
         <div class="pool-head">
           <strong>Count me in <small>${dayDiff(monday) <= 7 ? '下周 · ' : ''}${weekRange(monday)}</small></strong>
           <ul>
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
-            <li>选好校区和有空的几天，不选就是都可以</li>
+            <li>选好方便的校区和有空的几天，都可以多选</li>
             <li>周日 ${pad(DRAW_HOUR)}:00 凑桌（2–${TABLE_MAX} 人），邮件通知</li>
             <li>仅限学校邮箱认证的用户</li>
           </ul>
         </div>
-        <div class="pool-areas" aria-label="Area 校区">
+        <div class="pool-areas" aria-label="Campus 校区">
           <span>📍</span>
-          ${Object.entries(AREAS).filter(([, a]) => a.city === city).map(([k, a]) =>
-            `<button class="chip sm${area === k ? ' on' : ''}" data-action="area" data-area="${k}">${a.label}</button>`
-          ).join('')}
+          ${areasOf(city).map(k => {
+            const on = shown.includes(k);
+            return `<button class="chip sm${on ? ' on' : ''}" aria-pressed="${on}" data-action="area" data-area="${k}">${AREAS[k].label}</button>`;
+          }).join('')}
         </div>
         ${SLOTS.map(slot => {
           const mine = signupFor(slot.key);
-          return poolRowHTML(slot, area, week, mine && mine.area === area ? mine : null);
+          return poolRowHTML(slot, shown, week, mine && cityOf(mine) === city ? mine : null);
         }).join('')}
       </section>`;
   }
@@ -470,7 +498,7 @@
       .sort((a, b) => a.week.localeCompare(b.week) || SLOTS.findIndex(s => s.key === a.slot) - SLOTS.findIndex(s => s.key === b.slot))
       .map(entry => {
         const slot = SLOTS.find(s => s.key === entry.slot);
-        return slot ? poolRowHTML(slot, entry.area, entry.week, entry, true) : '';
+        return slot ? poolRowHTML(slot, entry.areas, entry.week, entry, true) : '';
       });
     return rows.join('');
   }
@@ -774,10 +802,8 @@
     const changed = next !== city;
     if (changed) {
       city = next;
-      area = firstArea(city);
       filter = 'all';
       store.set('city', city);
-      store.set('area', area);
     }
     closeSheet();
     view = 'plaza';
@@ -1197,14 +1223,34 @@
     });
   }
 
-  function poolIn(key, where) {
-    if (!SLOTS.some(s => s.key === key) || !AREAS[where]) return;
+  function poolIn(key) {
+    if (!SLOTS.some(s => s.key === key)) return;
     if (isGuest()) return toast(GUEST_NOTE);
+    const where = shownAreas();
     act(async () => {
       // Joined without choosing a day: any day is fine, so the server ticks them all.
-      await rpc('count_me_in', { p_slot: key, p_area: where, p_days: picks[key] });
+      await rpc('count_me_in', { p_slot: key, p_areas: where, p_days: picks[key] });
       await sync();
-      toast(`已加入 · ${AREAS[where].label}`);
+      toast(`已加入 · ${areaLabels(where)}`);
+    });
+  }
+
+  // Campuses can be ticked together; one always stays ticked.
+  function toggleArea(k) {
+    if (!AREAS[k] || AREAS[k].city !== city) return;
+    const chosen = new Set(shownAreas());
+    if (!chosen.delete(k)) chosen.add(k);
+    const next = areasOf(city).filter(a => chosen.has(a));
+    if (!next.length) return toast('至少留一个校区');
+    areaPicks[city] = next;
+    store.set('areas', areaPicks);
+    const mine = signupsHere();
+    if (!mine.length) return render();
+    act(async () => {
+      for (const entry of mine) entry.areas = next; // shown at once; the server confirms
+      render();
+      await rpc('set_areas', { p_areas: next });
+      await sync();
     });
   }
 
@@ -1238,7 +1284,7 @@
     });
   }
 
-  // "每周都 +1": keep me signed up every week, same campus and days, until I turn it off.
+  // "每周都 +1": keep me signed up every week, same campuses and days, until I turn it off.
   function toggleRepeat(key) {
     const on = !standingFor(key);
     act(async () => {
@@ -1264,12 +1310,12 @@
       case 'join': e.stopPropagation(); requireMe(() => join(id)); break;
       case 'leave': leave(id); break;
       case 'cancel': cancel(id); break;
-      case 'pool-in': requireMe(() => poolIn(key, el.dataset.area)); break;
+      case 'pool-in': requireMe(() => poolIn(key)); break;
       case 'pool-out': poolOut(key); break;
       case 'students-only': toast(GUEST_NOTE); break;
       case 'repeat': toggleRepeat(key); break;
       case 'day': toggleDay(key, Number(el.dataset.day)); break;
-      case 'area': area = el.dataset.area; store.set('area', area); render(); break;
+      case 'area': toggleArea(el.dataset.area); break;
       case 'city': openCity(); break;
       case 'set-city': setCity(el.dataset.city); break;
       case 'create': requireMe(openCreate); break;
