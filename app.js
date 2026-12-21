@@ -987,16 +987,27 @@
     return m ? { ethz: 'ETH', uzh: 'UZH', epfl: 'EPFL', unil: 'UNIL' }[m[1]] : '';
   }
 
+  // A list of our own, the same for the department and the gender (the phone's built-in one
+  // cannot colour the symbols). `options` are [value, html]; "None 不填" is always the first row.
+  function pickHTML(name, value, options, label) {
+    const face = (options.find(o => o[0] === value) || [])[1] || '';
+    return `<div class="pick pick-${name}">
+      <input type="hidden" name="${name}" value="${face ? esc(value) : ''}">
+      <button type="button" class="pick-btn" data-action="pick-open" aria-haspopup="listbox" aria-expanded="false" aria-label="${label}">${face}</button>
+      <div class="pick-list" role="listbox" hidden>
+        <button type="button" role="option" data-action="pick-set" data-value=""><i class="g">–</i><span class="pick-none">None 不填</span></button>
+        ${options.map(([v, html]) => `<button type="button" role="option" data-action="pick-set" data-value="${esc(v)}">${html}</button>`).join('')}
+      </div>
+    </div>`;
+  }
+
   // Free text to begin with; a list once the email shows which university it is.
   function deptControl(uni, dept = '') {
-    if (!DEPTS[uni]) return `<input type="text" name="dept" maxlength="40"${dept ? ` value="${esc(dept)}"` : ''}>`;
+    if (!DEPTS[uni]) return `<input type="text" name="dept" maxlength="40" aria-label="Department 院系"${dept ? ` value="${esc(dept)}"` : ''}>`;
     // something typed earlier still counts if it names an entry ("phys", "d-phys", "science")
     const typed = dept.trim().toLowerCase();
-    const hit = ([value]) => typed && [value.toLowerCase(), value.toLowerCase().replace(/^d-/, '')].includes(typed);
-    return `<select name="dept">
-      <option value=""></option>
-      ${DEPTS[uni].map(entry => `<option value="${esc(entry[0])}"${hit(entry) ? ' selected' : ''}>${esc(entry[1])}</option>`).join('')}
-    </select>`;
+    const hit = DEPTS[uni].find(([value]) => typed && [value.toLowerCase(), value.toLowerCase().replace(/^d-/, '')].includes(typed));
+    return pickHTML('dept', hit ? hit[0] : '', DEPTS[uni].map(([value, name]) => [value, `<span>${esc(name)}</span>`]), 'Department 院系');
   }
 
   // The department field follows the email address as it is typed.
@@ -1010,20 +1021,13 @@
     box.innerHTML = deptControl(uni, uni ? now : '');
   }
 
-  // \uFE0E keeps the symbols as plain glyphs (no emoji boxes on phones)
+  // \uFE0E keeps the symbols as plain glyphs, so that they can be coloured
   const GENDERS = [
-    ['', '', ''],
-    ['f', '<i class="g g-f">♀\uFE0E</i>', 'Female 女'],
-    ['m', '<i class="g g-m">♂\uFE0E</i>', 'Male 男'],
-    ['x', '<i class="g">🌈</i>', 'Other 其他'],
+    ['f', '<i class="g g-f">♀\uFE0E</i><span>Female 女</span>'],
+    ['m', '<i class="g g-m">♂\uFE0E</i><span>Male 男</span>'],
+    ['x', '<i class="g">🌈</i><span>Other 其他</span>'],
   ];
-  // What the gender field shows for a value: its coloured symbol and its name (nothing for '').
-  function genderFace(value) {
-    const [, icon, label] = GENDERS.find(g => g[0] === value) || GENDERS[0];
-    return label ? `${icon}<span>${label}</span>` : '';
-  }
 
-  // A small list of our own (the phone's built-in one cannot colour the symbols).
   function closePicks() {
     const open = [...document.querySelectorAll('.pick-list:not([hidden])')];
     for (const list of open) {
@@ -1050,17 +1054,11 @@
         <div class="optional">
           <span class="optional-tag">Optional 选填</span>
           <div class="optional-row">
-            <label class="field"><span>Department 院系</span>
-              <span id="dept-control" data-uni="${uni}">${deptControl(uni, filled.dept || '')}</span>
-            </label>
+            <div class="field"><span>Department 院系</span>
+              <div id="dept-control" data-uni="${uni}">${deptControl(uni, filled.dept || '')}</div>
+            </div>
             <div class="field"><span>Gender 性别</span>
-              <div class="pick">
-                <input type="hidden" name="gender" value="${esc(filled.gender || '')}">
-                <button type="button" class="pick-btn" data-action="pick-open" aria-haspopup="listbox" aria-expanded="false" aria-label="Gender 性别">${genderFace(filled.gender || '')}</button>
-                <div class="pick-list" role="listbox" hidden>
-                  ${GENDERS.map(([k, icon, label]) => `<button type="button" role="option" data-action="pick-set" data-value="${k}">${label ? `${icon}<span>${label}</span>` : '<i class="g">–</i><span class="pick-none">None 不填</span>'}</button>`).join('')}
-                </div>
-              </div>
+              ${pickHTML('gender', filled.gender || '', GENDERS, 'Gender 性别')}
             </div>
           </div>
         </div>
@@ -1620,12 +1618,18 @@
         closePicks();
         list.hidden = !opening;
         el.setAttribute('aria-expanded', String(opening));
+        if (opening) { // show where the current choice is
+          const now = el.parentNode.querySelector('input').value;
+          for (const row of list.children) row.setAttribute('aria-selected', String(row.dataset.value === now));
+          const chosen = list.querySelector('[aria-selected="true"]');
+          if (chosen) list.scrollTop = chosen.offsetTop - list.clientHeight / 2 + chosen.offsetHeight / 2;
+        }
         break;
       }
       case 'pick-set': {
         const pick = el.closest('.pick');
         pick.querySelector('input').value = el.dataset.value;
-        pick.querySelector('.pick-btn').innerHTML = genderFace(el.dataset.value);
+        pick.querySelector('.pick-btn').innerHTML = el.dataset.value ? el.innerHTML : '';
         closePicks();
         pick.querySelector('.pick-btn').focus();
         break;
