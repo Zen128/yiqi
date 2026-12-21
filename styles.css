@@ -578,6 +578,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .btn.quiet { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
 .btn[disabled] { background: var(--line); color: var(--muted); cursor: default; }
 .btn.plus-one { display: flex; font-size: 19px; }
+/* our own "are you sure?": confirm on top, go back below */
+.ask .btn + .btn { margin-top: 10px; }
 
 /* ---------- forms ---------- */
 

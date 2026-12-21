@@ -304,7 +304,7 @@
   const badgeOf = p => p.uni || '校外用户';
 
   function verifiedHTML(p) {
-    return p.uni ? `<span class="verified">${esc(p.uni)} ✓</span>` : '<span class="verified guest">校外用户</span>';
+    return p.uni ? `<span class="verified">${esc(p.uni)}</span>` : '<span class="verified guest">校外用户</span>';
   }
 
   // ---------- "Count me in" ----------
@@ -697,7 +697,30 @@
   function dismissSheet() {
     pending = null;
     draft = null;
+    asking = null;
     closeSheet();
+  }
+
+  // "Are you sure?" as a sheet of our own, not the browser's dialog.
+  // `yes` runs on confirming; `no` (optional) on going back, otherwise the sheet just closes.
+  let asking = null;
+  function ask({ title, text = '', yesLabel }, yes, no) {
+    asking = { yes, no };
+    openSheet(`
+      <div class="sheet-head"><h2>${title}</h2>${closeButton}</div>
+      ${text ? `<p class="sheet-sub">${text}</p>` : ''}
+      <div class="ask">
+        <button class="btn" data-action="ask-yes">${yesLabel}</button>
+        <button class="btn quiet" data-action="ask-no">Back 返回</button>
+      </div>`);
+  }
+  function answer(yes) {
+    const a = asking;
+    asking = null;
+    if (!a) return closeSheet();
+    if (yes) a.yes();
+    else if (a.no) a.no();
+    else closeSheet();
   }
 
   const closeButton = '<button class="close" data-action="close" aria-label="Close 关闭">✕</button>';
@@ -938,7 +961,10 @@
   }
 
   function signOut() {
-    if (!confirm('Sign out? 确定退出吗？')) return;
+    ask({ title: 'Sign out? 确定退出吗？', yesLabel: 'Sign out 退出' }, () => { closeSheet(); doSignOut(); });
+  }
+
+  function doSignOut() {
     const token = session && session.access_token;
     setSession(null);
     if (token) authCall('logout', {}, token).catch(() => { /* the session is gone here either way */ });
@@ -951,7 +977,11 @@
   }
 
   function deleteAccount() {
-    if (!confirm('Delete your account? 确定注销账号吗？\n你的昵称、报名和发起的活动都会被删除，无法恢复。')) return;
+    ask({ title: 'Delete account? 确定注销账号吗？', text: '你的昵称、报名和发起的活动都会被删除，无法恢复。', yesLabel: 'Delete 注销账号' },
+      () => { closeSheet(); doDeleteAccount(); });
+  }
+
+  function doDeleteAccount() {
     act(async () => {
       await rpc('delete_account');
       setSession(null);
@@ -1208,7 +1238,14 @@
     const a = findActivity(id);
     if (!a) return;
     const isTable = !!a.matched;
-    if (isTable && !confirm("Can't make it? 确定来不了吗？\n同桌的人会收到通知。")) return;
+    if (isTable) {
+      return ask({ title: "Can't make it? 确定来不了吗？", text: '同桌的人会收到通知。', yesLabel: "Can't make it 来不了" },
+        () => doLeave(id, true), () => openDetail(id));
+    }
+    doLeave(id, false);
+  }
+
+  function doLeave(id, isTable) {
     act(async () => {
       await rpc('leave_activity', { p_id: id });
       delete threads[id];
@@ -1219,7 +1256,11 @@
   }
 
   function cancel(id) {
-    if (!confirm('Cancel this activity? 确定取消这个活动吗？')) return;
+    ask({ title: 'Cancel this activity? 确定取消这个活动吗？', text: '已经加入的人会收到通知。', yesLabel: 'Cancel activity 取消活动' },
+      () => doCancel(id), () => openDetail(id));
+  }
+
+  function doCancel(id) {
     act(async () => {
       await rpc('cancel_activity', { p_id: id });
       delete threads[id];
@@ -1389,6 +1430,8 @@
       case 'retry': sync(); break;
       case 'close': dismissSheet(); break;
       case 'draw-go': drawGo(el.dataset.do); break;
+      case 'ask-yes': answer(true); break;
+      case 'ask-no': answer(false); break;
       case 'when': toggleWhen(el.dataset.part); break;
       case 'cal-move': moveMonth(Number(el.dataset.step)); break;
       case 'pick-date': pickWhen('date', el.dataset.value); break;
