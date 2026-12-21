@@ -42,7 +42,7 @@
     },
     lausanne: {
       label: 'Lausanne', unis: 'EPFL · UNIL',
-      headline: 'The cafeteria tastes better together.', fit: 16.0,
+      headline: 'Cafeteria tastes better together.', fit: 14.2,
       placePh: 'EPFL Esplanade',
     },
   };
