@@ -238,7 +238,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 }
 .chip.sm { padding: 4px 12px; font-size: 13px; }
 .pool-days { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.pool-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 3px; }
+/* A line of its own under the title, so the icon and the button stay where they were before joining. */
+.pool-acts { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin: -3px 0 2px; }
 .pool-acts .repeat { margin: 0; }
 .chip.day { padding: 6px 2px; text-align: center; white-space: nowrap; color: var(--muted); }
 .chip.day.on {

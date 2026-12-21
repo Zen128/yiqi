@@ -468,9 +468,8 @@
         <div class="pool-info">
           <strong>${slot.en} <small${showArea ? '' : ' class="nb"'}>${slot.zh} · ${showArea ? `${weekRange(monday)} · ${areaLabels(where)}` : slot.time}</small></strong>
           <span>${status}</span>
-          ${acts ? `<div class="pool-acts">${acts}</div>` : ''}
         </div>
-        ${button}${days}
+        ${button}${acts ? `<div class="pool-acts">${acts}</div>` : ''}${days}
       </div>`;
   }
 
