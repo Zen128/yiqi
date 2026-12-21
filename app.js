@@ -1301,6 +1301,61 @@
     });
   }
 
+  // ---------- the operator's links ----------
+
+  // The weekly email to the operator has a link to hold the tables back and one to send them
+  // now. Either opens the site with ?draw=…&week=…&key=…; nothing happens until confirmed.
+  let drawLink = null;
+
+  function drawSheet(d, asked) {
+    const r = isRecord(d.result) ? d.result : {};
+    const sum = `${weekRange(localDay(d.week))} · ${r.tables || 0} 桌 · ${r.seated || 0} 人 · ${r.left || 0} 人没凑上`;
+    const at = d.releaseAt ? new Date(d.releaseAt) : null;
+    const auto = at ? `${pad(at.getHours())}:${pad(at.getMinutes())}` : '';
+    const button = (action, label) => `<button class="btn" data-action="draw-go" data-do="${action}">${label}</button>`;
+    let title, text, buttons = '';
+    if (d.status === 'released') {
+      title = 'Sent 已发出';
+      text = '通知邮件已经发出，大家可以在“我的”里看到自己的一桌。';
+    } else if (asked === 'hold' && d.status === 'waiting') {
+      title = 'Hold the tables? 先不发？';
+      text = `不暂停的话，${auto} 会自动发出。`;
+      buttons = button('hold', 'Hold 先不发');
+    } else if (d.status === 'held') {
+      title = 'On hold 已暂停';
+      text = '结果先不发，直到你点“现在就发”。';
+      buttons = button('release', 'Send now 现在就发');
+    } else {
+      title = 'Send now? 现在就发？';
+      text = `不点的话，${auto} 会自动发出。`;
+      buttons = button('release', 'Send now 现在就发');
+    }
+    openSheet(`
+      <div class="sheet-head"><h2>${title}</h2>${closeButton}</div>
+      <p class="sheet-sub">${esc(sum)}<br>${text}</p>
+      ${buttons}`);
+  }
+
+  function drawStart() {
+    const q = new URLSearchParams(location.search);
+    const asked = q.get('draw'), week = q.get('week'), key = q.get('key');
+    if (!['hold', 'release'].includes(asked) || !/^\d{4}-\d\d-\d\d$/.test(week || '') || !key) return;
+    history.replaceState(null, '', location.pathname); // the key does not stay in the address bar
+    drawLink = { week, key };
+    rpc('draw_control', { p_week: week, p_key: key, p_action: 'look' })
+      .then(d => drawSheet(d, asked))
+      .catch(error => toast(error.server ? error.message : TROUBLE));
+  }
+
+  function drawGo(action) {
+    if (!drawLink || !['hold', 'release'].includes(action)) return;
+    act(async () => {
+      const d = await rpc('draw_control', { p_week: drawLink.week, p_key: drawLink.key, p_action: action });
+      drawSheet(d, action);
+      if (d.status === 'released') await sync();
+    });
+  }
+
   // ---------- events ----------
 
   document.addEventListener('click', e => {
@@ -1333,6 +1388,7 @@
       case 'delete-account': deleteAccount(); break;
       case 'retry': sync(); break;
       case 'close': dismissSheet(); break;
+      case 'draw-go': drawGo(el.dataset.do); break;
       case 'when': toggleWhen(el.dataset.part); break;
       case 'cal-move': moveMonth(Number(el.dataset.step)); break;
       case 'pick-date': pickWhen('date', el.dataset.value); break;
@@ -1374,6 +1430,7 @@
 
   render();
   if (CFG.url && CFG.key) sync(); else { offline = true; render(); }
+  if (CFG.url && CFG.key) drawStart();
 
   // Things change while the page stays open: others join, deadlines pass, tables form.
   // The sheet is left alone, so nothing being typed is lost; an open chat keeps up by itself.
