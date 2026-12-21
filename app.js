@@ -586,7 +586,7 @@
       html += `<p class="empty"><b>Nothing here yet.</b>还没有人发起，不如你来开个头？</p>
          <div class="list"><button class="btn" data-action="create">Create 发起活动</button></div>`;
     }
-    html += `<p class="foot">Yiqi 是 ETH 学生自发的项目，与任何学校都没有隶属关系。<br>
+    html += `<p class="foot">Yiqi 是 ETH 学生自发的项目，与任何官方机构都没有隶属关系。<br>
       <a href="privacy.html">Privacy 隐私</a> · <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a></p>`;
     return html;
   }
