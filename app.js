@@ -997,7 +997,7 @@
         <label class="field"><span>Department 院系（选填）</span>
           <span id="dept-control" data-eth="${eth ? '1' : ''}">${deptControl(eth, filled.dept || '')}</span>
         </label>
-        <div class="field"><span>Gender 性别（选填，不公开）</span>
+        <div class="field"><span>Gender 性别（选填）</span>
           <div class="seg">
             ${[['f', '女'], ['m', '男'], ['x', '其他'], ['', '不填']].map(([k, label]) => `
               <label><input type="radio" name="gender" value="${k}"${(filled.gender || '') === k ? ' checked' : ''}>
