@@ -938,8 +938,8 @@
   // Two steps: who you are, then the code sent to that email address. The same two steps
   // sign an existing user in again.
 
-  // ETH's sixteen departments, as ethz.ch lists them. With an ETH address the department is
-  // picked from this list; with any other address it stays a line of free text.
+  // ETH's sixteen departments, as ethz.ch lists them. The department is picked from this list;
+  // with an address from somewhere else it becomes a line of free text.
   const ETH_DEPTS = [
     ['D-ARCH', 'Architecture'],
     ['D-BAUG', 'Civil, Environmental and Geomatic Engineering'],
@@ -958,7 +958,15 @@
     ['D-PHYS', 'Physics'],
     ['D-USYS', 'Environmental Systems Science'],
   ];
-  const isEthMail = email => /@([a-z0-9-]+\.)*ethz\.ch$/i.test(String(email || '').trim());
+  // The list is shown from the start and stays while the address is, or can still become, an
+  // ETH one; it gives way to free text once the address clearly belongs somewhere else.
+  function wantsDeptList(email) {
+    const parts = String(email || '').trim().toLowerCase().split('@');
+    if (parts.length < 2) return true; // no domain yet
+    const labels = parts[parts.length - 1].split('.');
+    if (labels.length < 2) return true; // "student": still being typed
+    return labels.some((_, i) => 'ethz.ch'.startsWith(labels.slice(i).join('.')));
+  }
 
   function deptControl(eth, dept = '') {
     if (!eth) return `<input type="text" name="dept" maxlength="30" placeholder="例如：Informatik"${dept ? ` value="${esc(dept)}"` : ''}>`;
@@ -974,7 +982,7 @@
   function followEmail(input) {
     const box = $('#dept-control');
     if (!box) return;
-    const eth = isEthMail(input.value);
+    const eth = wantsDeptList(input.value);
     if (eth === (box.dataset.eth === '1')) return;
     const now = box.querySelector('[name=dept]').value;
     box.dataset.eth = eth ? '1' : '';
@@ -983,7 +991,7 @@
 
   function openSignup(filled = {}) {
     const value = key => (filled[key] ? ` value="${esc(filled[key])}"` : '');
-    const eth = isEthMail(filled.email);
+    const eth = wantsDeptList(filled.email);
     openSheet(`
       <div class="sheet-head"><h2>Say hello 先认识一下</h2>${closeButton}</div>
       <p class="sheet-sub">不需要真名、照片或自我介绍，邮箱不会展示给别人。</p>
@@ -994,16 +1002,21 @@
         <label class="field"><span>Email 邮箱</span>
           <input type="email" name="email" placeholder="you@student.ethz.ch" autocomplete="email" inputmode="email"${value('email')} required>
         </label>
-        <label class="field"><span>Department 院系（选填）</span>
-          <span id="dept-control" data-eth="${eth ? '1' : ''}">${deptControl(eth, filled.dept || '')}</span>
-        </label>
-        <label class="field"><span>Gender 性别（选填）</span>
-          <select name="gender">
-            ${[['', ''], ['f', '女'], ['m', '男'], ['x', '其他']].map(([k, label]) =>
-              `<option value="${k}"${(filled.gender || '') === k ? ' selected' : ''}>${label}</option>`).join('')}
-          </select>
-        </label>
         <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Weekly 组局</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities 的活动</li></ul>
+        <div class="optional">
+          <span class="optional-tag">Optional 选填</span>
+          <div class="optional-row">
+            <label class="field"><span>Department 院系</span>
+              <span id="dept-control" data-eth="${eth ? '1' : ''}">${deptControl(eth, filled.dept || '')}</span>
+            </label>
+            <label class="field"><span>Gender 性别</span>
+              <select name="gender">
+                ${[['', ''], ['f', '女'], ['m', '男'], ['x', '其他']].map(([k, label]) =>
+                  `<option value="${k}"${(filled.gender || '') === k ? ' selected' : ''}>${label}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+        </div>
         <p class="error" id="signup-error"></p>
         <button class="btn" type="submit">Continue 继续</button>
       </form>`);
