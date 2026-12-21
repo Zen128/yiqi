@@ -248,7 +248,7 @@
     if (fresh.length) {
       for (const a of fresh) announced.add(a.id);
       store.set('tables', [...announced].slice(-40));
-      toast('You have a table 凑齐了');
+      toast('凑齐了');
     }
   }
 
@@ -1156,7 +1156,7 @@
       const next = pending;
       pending = null;
       busy = false;
-      if (next) next(); else toast(`Welcome 欢迎，${name}`);
+      if (next) next(); else toast(`欢迎，${name}`);
     } catch (e) {
       error.textContent = e.server ? e.message : authMessage(e, '验证码不对或已过期，再看一下。That code does not match.');
       if (button.isConnected) button.disabled = false;
@@ -1402,7 +1402,7 @@
       view = 'plaza';
       filter = 'all';
       await sync();
-      toast(invite ? `已邀请 ${invite.person.name}` : 'Posted 已发布');
+      toast(invite ? `已邀请 ${invite.person.name}` : '已发布');
     } catch (e) {
       error.textContent = e.server ? e.message : TROUBLE;
       if (button.isConnected) button.disabled = false;
@@ -1456,7 +1456,7 @@
       delete threads[id];
       await sync();
       if (isTable || !findActivity(id)) closeSheet(); else openDetail(id);
-      toast('Left 已退出');
+      toast('已退出');
     });
   }
 
@@ -1471,7 +1471,7 @@
       delete threads[id];
       closeSheet();
       await sync();
-      toast('Cancelled 已取消');
+      toast('已取消');
     });
   }
 
@@ -1535,7 +1535,7 @@
     act(async () => {
       await rpc('count_me_out', { p_slot: key }); // withdrawing also stops the weekly sign-up
       await sync();
-      toast(every ? '已取消 · 每周 +1 也关了' : 'Removed 已取消');
+      toast(every ? '已取消 · 每周 +1 也关了' : '已取消');
     });
   }
 
