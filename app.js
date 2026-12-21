@@ -602,6 +602,19 @@
     return html;
   }
 
+  // The headline stays on one line: phones use different fonts, so it is measured here
+  // and shrunk when the size guessed in the stylesheet turns out too big.
+  function fitHeadline() {
+    const h = $('.hero h1');
+    if (!h) return;
+    h.style.fontSize = '';
+    h.style.whiteSpace = 'nowrap';
+    const room = h.clientWidth, need = h.scrollWidth;
+    if (need > room) {
+      h.style.fontSize = Math.floor(parseFloat(getComputedStyle(h).fontSize) * room / need * 10) / 10 + 'px';
+    }
+  }
+
   function render() {
     if (view === 'mine') {
       let news = false;
@@ -611,6 +624,7 @@
       if (news) store.set('seen', [...seen].slice(-60));
     }
     $('#main').innerHTML = view === 'plaza' ? renderPlaza() : renderMine();
+    fitHeadline();
     // A dot on the Mine tab: someone invited me, or there is someone I could meet again.
     const news = openMet().some(m => !seen.has(m.id)) || allActivities().some(a => a.invitedMe && !a.in);
     $('.tab[data-view="mine"]').classList.toggle('news', news);
@@ -1314,6 +1328,8 @@
   setInterval(() => {
     if (!document.hidden && openId && backdrop.classList.contains('open') && $('#chat')) loadThread(openId);
   }, 5 * 1000);
+  window.addEventListener('resize', fitHeadline);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeadline);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && CFG.url) sync();
   });
