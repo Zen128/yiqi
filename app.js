@@ -111,7 +111,10 @@
   let threads = {};    // activity id -> chat messages
   let openId = null;   // the activity whose sheet is open
 
-  let view = 'plaza';
+  // The tab on screen survives a refresh (for this browser tab only); a new visit starts on the plaza.
+  let view = (() => {
+    try { return sessionStorage.getItem('yiqi.view') === 'mine' ? 'mine' : 'plaza'; } catch { return 'plaza'; }
+  })();
   let filter = 'all';
   let pending = null; // action to resume after sign-up
   let draft = null;   // sign-up details while the emailed code is awaited: { name, dept, email }
@@ -644,6 +647,7 @@
   }
 
   function render() {
+    try { sessionStorage.setItem('yiqi.view', view); } catch { /* private mode */ }
     if (view === 'mine') {
       let news = false;
       for (const m of openMet()) {
