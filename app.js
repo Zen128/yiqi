@@ -107,6 +107,8 @@
   let loaded = false;  // the first answer has arrived
   let offline = false; // the last attempt to reach the server failed
   let threads = {};    // activity id -> chat messages
+  const pics = {};     // message id -> its picture (a data URL), fetched once
+  const fetching = new Set();
   let openId = null;   // the activity whose sheet is open
 
   // The tab on screen survives a refresh (for this browser tab only); a new visit starts on the plaza.
@@ -775,8 +777,88 @@
     const messages = threads[id];
     if (!messages) return '<p class="chat-empty">…</p>';
     if (!messages.length) return '<p class="chat-empty">还没有人说话。</p>';
-    return messages.map(m => `
-          <div class="msg${m.me ? ' me' : ''}">${m.me ? '' : `<small>${esc(m.name)}</small>`}${esc(m.text)}</div>`).join('');
+    return messages.map(m => {
+      const pic = m.img ? `<img data-action="pic" data-pic="${Number(m.id)}" alt="Photo 图片"${pics[m.id] ? ` src="${pics[m.id]}"` : ''}>` : '';
+      return `
+          <div class="msg${m.me ? ' me' : ''}${m.img ? ' pic' : ''}">${m.me ? '' : `<small>${esc(m.name)}</small>`}${pic}${esc(m.text || '')}</div>`;
+    }).join('');
+  }
+
+  // Pictures are not part of the thread itself: each is fetched once and then kept.
+  const PIC = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+  function loadPics() {
+    document.querySelectorAll('#chat img[data-pic]:not([src])').forEach(img => {
+      const id = Number(img.dataset.pic);
+      if (pics[id]) { img.src = pics[id]; return; }
+      if (fetching.has(id)) return;
+      fetching.add(id);
+      rpc('chat_image', { p_message: id }).then(data => {
+        if (typeof data !== 'string' || !PIC.test(data)) return;
+        pics[id] = data;
+        document.querySelectorAll(`#chat img[data-pic="${id}"]`).forEach(el => { el.src = data; });
+      }).catch(() => { /* tried again with the next refresh */ }).finally(() => fetching.delete(id));
+    });
+  }
+
+  // Shrink a photo in the browser before it is sent: at most 1280 px on the long side, as a
+  // JPEG. This also drops whatever the camera wrote into the file (place, time, device).
+  async function shrink(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, no) => {
+        const i = new Image();
+        i.onload = () => ok(i);
+        i.onerror = no;
+        i.src = url;
+      });
+      for (const [side, quality] of [[1280, .75], [1024, .65], [800, .55]]) {
+        const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+        const g = canvas.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, canvas.width, canvas.height);
+        g.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL('image/jpeg', quality);
+        if (PIC.test(data) && data.length <= 560000) return data;
+      }
+      return null;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function sendPic(form, input) {
+    const id = form.dataset.id;
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file || !me) return;
+    act(async () => {
+      let data = null;
+      try { data = await shrink(file); } catch { /* not a picture this browser can read */ }
+      if (!data) return toast('这张图片发不了，换一张试试。');
+      await rpc('say', { p_id: id, p_image: data });
+      await loadThread(id, true);
+    });
+  }
+
+  // A picture, large: tap anywhere to close.
+  function showPic(src) {
+    hidePic();
+    const viewer = document.createElement('div');
+    viewer.className = 'viewer';
+    viewer.dataset.action = 'pic-close';
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = 'Photo 图片';
+    viewer.appendChild(img);
+    document.body.appendChild(viewer);
+  }
+  function hidePic() {
+    const viewer = $('.viewer');
+    if (viewer) viewer.remove();
+    return !!viewer;
   }
 
   function chatHTML(a) {
@@ -784,6 +866,10 @@
       <p class="section-label">Chat 临时聊天 · 活动结束后消失</p>
       <div class="chat" id="chat">${chatBodyHTML(a.id)}</div>
       <form class="chat-form" id="chat-form" data-id="${esc(a.id)}">
+        <label class="chat-pic" aria-label="Photo 发图片">
+          <input type="file" name="pic" accept="image/*" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.6"/><path d="M21 15l-4.5-4.5L8 19"/></svg>
+        </label>
         <input type="text" name="text" maxlength="200" placeholder="说一声，比如“我到了”" autocomplete="off" aria-label="Message 消息">
         <button class="btn-join" type="submit">Send 发送</button>
       </form>`;
@@ -799,6 +885,7 @@
     const box = $('#chat');
     if (openId !== id || !box || !backdrop.classList.contains('open')) return;
     if (changed) box.innerHTML = chatBodyHTML(id);
+    loadPics();
     if (toEnd) sheet.scrollTop = sheet.scrollHeight;
   }
 
@@ -1430,6 +1517,8 @@
       case 'retry': sync(); break;
       case 'close': dismissSheet(); break;
       case 'draw-go': drawGo(el.dataset.do); break;
+      case 'pic': if (el.getAttribute('src')) showPic(el.src); break;
+      case 'pic-close': hidePic(); break;
       case 'ask-yes': answer(true); break;
       case 'ask-no': answer(false); break;
       case 'when': toggleWhen(el.dataset.part); break;
@@ -1443,7 +1532,7 @@
   });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') dismissSheet();
+    if (e.key === 'Escape' && !hidePic()) dismissSheet();
     if (e.key === 'Enter' && e.target.classList?.contains('card')) openDetail(e.target.dataset.id);
   });
 
@@ -1456,6 +1545,7 @@
   });
 
   document.addEventListener('change', e => {
+    if (e.target.name === 'pic' && e.target.closest('#chat-form')) return sendPic(e.target.closest('#chat-form'), e.target);
     const form = e.target.closest('#create-form');
     if (!form) return;
     if (e.target.name === 'type') {
