@@ -17,7 +17,7 @@
     coffee: { icon: '☕', en: 'Coffee', zh: '咖啡', ph: '例如：下午喝杯咖啡，没有固定话题' },
     trip:   { icon: '🏔️', en: 'Trip',   zh: '出行', ph: '例如：周六去徒步，一起拼天票' },
   };
-  // "Count me in": no host. Sign up once for next week; tables are set on the Sunday evening before.
+  // "Weekly 每周组局" (in the code: Count me in, the pool): no host. Sign up once for next week; tables are set on the Sunday evening before.
   const SLOTS = [
     { key: 'lunch',  type: 'meal',   icon: '🍜', en: 'Lunch',  zh: '午饭', time: '12:30' },
     { key: 'coffee', type: 'coffee', icon: '☕', en: 'Coffee', zh: '咖啡', time: '16:00' },
@@ -439,7 +439,7 @@
 
     let status, button;
     if (drawing) {
-      status = '正在凑桌…';
+      status = '正在组局…';
       button = '<span class="btn-join in">已加入 ✓</span>';
     } else {
       status = `${count} 人想约`; // when the tables are set is said once, in the card's head
@@ -481,11 +481,12 @@
     return `
       <section class="pool main">
         <div class="pool-head">
-          <strong>Count me in <small>${dayDiff(monday) <= 7 ? '下周 · ' : ''}${weekRange(monday)}</small></strong>
+          <strong>Weekly <small>每周组局 · ${dayDiff(monday) <= 7 ? '下周 ' : ''}${weekRange(monday)}</small></strong>
           <ul>
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
             <li>选好方便的校区和时间（可多选），再点 <b class="plus-key">+1</b></li>
-            <li>周日 ${pad(DRAW_HOUR)}:00 凑桌（2–${TABLE_MAX} 人），邮件通知</li>
+            <li>周日 ${pad(DRAW_HOUR)}:00 组局（2–${TABLE_MAX} 人），邮件通知</li>
+            <li>每人每周最多一顿午饭、一杯咖啡</li>
             <li>目前仅限学校邮箱认证的用户</li>
           </ul>
         </div>
@@ -622,7 +623,7 @@
                <div class="list">${invites.map(a => cardHTML(a, true)).join('')}</div>`;
     }
     if (S.signups.length) {
-      html += `<h2 class="group-title">Waiting <small>等凑桌</small></h2>
+      html += `<h2 class="group-title">Waiting <small>等待组局</small></h2>
                <section class="pool">${waitingHTML()}</section>`;
     }
     if (hosting.length) {
@@ -762,7 +763,7 @@
       ${a.note ? `<div class="note">${esc(a.note)}</div>` : ''}
       ${a.matched && me ? `<div class="box box-mail">
           <strong>Email 邮件通知和提醒</strong>
-          凑桌结果已发到 ${esc(me.email)}，见面前一天再提醒一次。
+          组局结果已发到 ${esc(me.email)}，见面前一天再提醒一次。
         </div>` : ''}
       ${a.fdp ? `<div class="box box-fdp">
           <strong>Friends Day Pass · CHF ${FDP_PRICE}</strong>
@@ -952,7 +953,7 @@
         <label class="field"><span>Email 邮箱</span>
           <input type="email" name="email" placeholder="you@student.ethz.ch" autocomplete="email" inputmode="email"${value('email')} required>
         </label>
-        <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Count me in</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities</li></ul>
+        <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Weekly 每周组局</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities</li></ul>
         <p class="error" id="signup-error"></p>
         <button class="btn" type="submit">Continue 继续</button>
       </form>`);
