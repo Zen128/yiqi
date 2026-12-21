@@ -481,7 +481,7 @@
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
             <li>选好自己方便的校区和时间，都可以多选</li>
             <li>周日 ${pad(DRAW_HOUR)}:00 凑桌（2–${TABLE_MAX} 人），邮件通知</li>
-            <li>仅限学校邮箱认证的用户</li>
+            <li>目前仅限学校邮箱认证的用户</li>
           </ul>
         </div>
         <div class="pool-areas" aria-label="Campus 校区">
@@ -586,7 +586,7 @@
       html += `<p class="empty"><b>Nothing here yet.</b>还没有人发起，不如你来开个头？</p>
          <div class="list"><button class="btn" data-action="create">Create 发起活动</button></div>`;
     }
-    html += `<p class="foot">Yiqi 是学生自发的项目，与 ETH、UZH、EPFL、UNIL 没有隶属关系。<br>
+    html += `<p class="foot">Yiqi 是 ETH 学生自发的项目，与任何学校都没有隶属关系。<br>
       <a href="privacy.html">Privacy 隐私</a> · <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a></p>`;
     return html;
   }
