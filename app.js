@@ -446,7 +446,7 @@
           <strong>Count me in <small>${dayDiff(monday) <= 7 ? '下周 · ' : ''}${weekRange(monday)}</small></strong>
           <ul>
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
-            <li>选好校区和日子，日子可多选，不选就是都可以</li>
+            <li>选好校区和有空的几天，不选就是都可以</li>
             <li>周日 ${pad(DRAW_HOUR)}:00 凑桌（2–${TABLE_MAX} 人），邮件通知</li>
             <li>仅限学校邮箱认证的用户</li>
           </ul>
