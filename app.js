@@ -1028,14 +1028,16 @@
         <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Weekly 组局</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities 的活动</li></ul>
         <div class="optional">
           <span class="optional-tag">Optional 选填</span>
-          <label class="field"><span>Department 院系</span>
-            <span id="dept-control" data-uni="${uni}">${deptControl(uni, filled.dept || '')}</span>
-          </label>
-          <label class="field"><span>Gender 性别</span>
-            <select name="gender">
-              ${GENDERS.map(([k, label]) => `<option value="${k}"${(filled.gender || '') === k ? ' selected' : ''}>${label}</option>`).join('')}
-            </select>
-          </label>
+          <div class="optional-row">
+            <label class="field"><span>Department 院系</span>
+              <span id="dept-control" data-uni="${uni}">${deptControl(uni, filled.dept || '')}</span>
+            </label>
+            <label class="field"><span>Gender 性别</span>
+              <select name="gender">
+                ${GENDERS.map(([k, label]) => `<option value="${k}"${(filled.gender || '') === k ? ' selected' : ''}>${label}</option>`).join('')}
+              </select>
+            </label>
+          </div>
         </div>
         <p class="error" id="signup-error"></p>
         <button class="btn" type="submit">Continue 继续</button>
