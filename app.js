@@ -16,7 +16,10 @@
     meal:   { icon: '🍜', en: 'Meal',   zh: '吃饭', ph: '例如：食堂午饭，随便聊聊' },
     coffee: { icon: '☕', en: 'Coffee', zh: '咖啡', ph: '例如：下午喝杯咖啡，没有固定话题' },
     trip:   { icon: '🏔️', en: 'Trip',   zh: '出行', ph: '例如：周六去徒步，一起拼天票' },
+    other:  { icon: '✨', en: 'Other',  zh: '其他', ph: '例如：一起包饺子、桌游、打球' },
   };
+  // Meal, coffee and trip stay small (2–4). "Other" is free in what it is and how many come; time and place are still needed.
+  const CAP_MAX = 4, OTHER_MAX = 12, OTHER_START = 6;
   // "Weekly 每周组局" (in the code: Count me in, the pool): no host. Sign up once for next week; tables are set on the Sunday evening before.
   const SLOTS = [
     { key: 'lunch',  type: 'meal',   icon: '🍜', en: 'Lunch',  zh: '午饭', time: '12:30' },
@@ -518,7 +521,7 @@
   function seatsHTML(a) {
     const n = taken(a);
     let dots = '';
-    for (let i = 0; i < a.cap; i++) dots += `<i class="dot${i < n ? ' on' : ''}"></i>`;
+    if (a.cap <= CAP_MAX) for (let i = 0; i < a.cap; i++) dots += `<i class="dot${i < n ? ' on' : ''}"></i>`;
     return `<span class="seats" aria-label="${n} of ${a.cap}">${dots}<span>${n}/${a.cap}</span></span>`;
   }
 
@@ -753,8 +756,10 @@
         </span>`;
     const peopleHTML = a.members.map(p => who(p, p.me ? '你' : p.host ? '发起人' : '')).join('') +
       (a.pending ? who(a.pending, a.pending.me ? '邀请了你' : '已邀请') : '') +
-      Array.from({ length: Math.max(a.cap - taken(a), 0) }, () =>
-        '<span class="who open"><span class="avatar sm ghost"></span><small>空位</small></span>').join('');
+      (a.cap <= CAP_MAX
+        ? Array.from({ length: Math.max(a.cap - taken(a), 0) }, () =>
+          '<span class="who open"><span class="avatar sm ghost"></span><small>空位</small></span>').join('')
+        : a.cap > taken(a) ? `<span class="who open"><span class="avatar sm ghost"></span><small>空位 × ${a.cap - taken(a)}</small></span>` : '');
 
     openSheet(`
       <div class="sheet-head"><div class="card-top">${tagHTML(a)}</div>${closeButton}</div>
@@ -1349,10 +1354,16 @@
         </label>
         <div class="field">
           <span class="field-label">Group size 人数（含你自己）</span>
-          <div class="seg">
+          <div class="seg" id="cap-seg">
             ${[2, 3, 4].map(n => `
               <label><input type="radio" name="cap" value="${n}"${n === (invite ? 2 : 4) ? ' checked' : ''}>
                 <span>${n} 人</span></label>`).join('')}
+          </div>
+          <div class="stepper" id="cap-step" hidden>
+            <button type="button" data-action="cap-step" data-by="-1" aria-label="Fewer 减少">−</button>
+            <output id="cap-num">${OTHER_START} 人</output>
+            <button type="button" data-action="cap-step" data-by="1" aria-label="More 增加">+</button>
+            <input type="hidden" name="capn" value="${OTHER_START}">
           </div>
         </div>
         <label class="check" id="fdp-row" hidden>
@@ -1392,7 +1403,7 @@
       await rpc('create_activity', {
         p_city: city, p_type: type, p_title: title, p_place: place,
         p_when: when.toISOString(),
-        p_cap: fdp ? FDP_SEATS : Number(data.get('cap')),
+        p_cap: fdp ? FDP_SEATS : Number(data.get(type === 'other' ? 'capn' : 'cap')),
         p_note: data.get('note').trim(),
         p_fdp: fdp,
         p_met: invite ? invite.entry.id : null,
@@ -1639,6 +1650,13 @@
       }
       case 'nav': view = el.dataset.view; render(); window.scrollTo(0, 0); break;
       case 'filter': filter = el.dataset.filter; render(); break;
+      case 'cap-step': {
+        const input = el.closest('.stepper').querySelector('input');
+        const n = Math.min(Math.max(Number(input.value) + Number(el.dataset.by), 2), OTHER_MAX);
+        input.value = String(n);
+        $('#cap-num').textContent = `${n} 人`;
+        break;
+      }
       case 'open': openDetail(id); break;
       case 'join': e.stopPropagation(); requireMe(() => join(id)); break;
       case 'leave': leave(id); break;
@@ -1701,6 +1719,8 @@
       form.elements.title.placeholder = TYPES[type].ph;
       $('#fdp-row').hidden = type !== 'trip';
       if (type !== 'trip') form.elements.fdp.checked = false;
+      $('#cap-seg').hidden = type === 'other';
+      $('#cap-step').hidden = type !== 'other';
     }
     if (e.target.name === 'fdp' && e.target.checked) {
       form.elements.cap.value = String(FDP_SEATS);

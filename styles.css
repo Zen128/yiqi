@@ -12,6 +12,8 @@
   --coffee-soft: #F3E8DF;
   --trip: #3F7A5C;
   --trip-soft: #E4F0E9;
+  --other: #5B6C9E;
+  --other-soft: #E8ECF6;
   --radius: 18px;
   --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
           "Microsoft YaHei", "Noto Sans SC", "Segoe UI", Roboto, sans-serif;
@@ -194,6 +196,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .tag-meal { color: var(--meal); background: var(--meal-soft); }
 .tag-coffee { color: var(--coffee); background: var(--coffee-soft); }
 .tag-trip { color: var(--trip); background: var(--trip-soft); }
+.tag-other { color: var(--other); background: var(--other-soft); }
 .tag-fdp { color: var(--accent); background: var(--accent-soft); }
 
 /* "算我一个" slots */
@@ -799,6 +802,26 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   color: #fff;
 }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg[hidden], .stepper[hidden] { display: none; }
+.stepper { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; align-items: stretch; }
+.stepper button {
+  padding: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.stepper output {
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+}
 
 .check {
   display: flex;
