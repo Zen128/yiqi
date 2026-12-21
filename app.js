@@ -988,15 +988,17 @@
   }
 
   // A list of our own, the same for the department and the gender (the phone's built-in one
-  // cannot colour the symbols). `options` are [value, html]; "None 不填" is always the first row.
+  // cannot colour the symbols). `options` are [value, html of the row, html of the closed field
+  // if that differs]; "None 不填" is always the first row.
   function pickHTML(name, value, options, label) {
-    const face = (options.find(o => o[0] === value) || [])[1] || '';
+    const chosen = options.find(o => o[0] === value);
+    const face = chosen ? chosen[2] || chosen[1] : '';
     return `<div class="pick pick-${name}">
       <input type="hidden" name="${name}" value="${face ? esc(value) : ''}">
       <button type="button" class="pick-btn" data-action="pick-open" aria-haspopup="listbox" aria-expanded="false" aria-label="${label}">${face}</button>
       <div class="pick-list" role="listbox" hidden>
         <button type="button" role="option" data-action="pick-set" data-value=""><i class="g">–</i><span class="pick-none">None 不填</span></button>
-        ${options.map(([v, html]) => `<button type="button" role="option" data-action="pick-set" data-value="${esc(v)}">${html}</button>`).join('')}
+        ${options.map(([v, html, short]) => `<button type="button" role="option" data-action="pick-set" data-value="${esc(v)}"${short ? ` data-face="${esc(short)}"` : ''}>${html}</button>`).join('')}
       </div>
     </div>`;
   }
@@ -1007,7 +1009,8 @@
     // something typed earlier still counts if it names an entry ("phys", "d-phys", "science")
     const typed = dept.trim().toLowerCase();
     const hit = DEPTS[uni].find(([value]) => typed && [value.toLowerCase(), value.toLowerCase().replace(/^d-/, '')].includes(typed));
-    return pickHTML('dept', hit ? hit[0] : '', DEPTS[uni].map(([value, name]) => [value, `<span>${esc(name)}</span>`]), 'Department 院系');
+    // the list has the full names; once picked, the field shows just the abbreviation
+    return pickHTML('dept', hit ? hit[0] : '', DEPTS[uni].map(([value, name]) => [value, `<span>${esc(name)}</span>`, `<span>${esc(value)}</span>`]), 'Department 院系');
   }
 
   // The department field follows the email address as it is typed.
@@ -1629,7 +1632,7 @@
       case 'pick-set': {
         const pick = el.closest('.pick');
         pick.querySelector('input').value = el.dataset.value;
-        pick.querySelector('.pick-btn').innerHTML = el.dataset.value ? el.innerHTML : '';
+        pick.querySelector('.pick-btn').innerHTML = el.dataset.value ? el.dataset.face || el.innerHTML : '';
         closePicks();
         pick.querySelector('.pick-btn').focus();
         break;
