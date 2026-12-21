@@ -16,7 +16,7 @@
     meal:   { icon: '🍜', en: 'Meal',   zh: '吃饭', ph: '例如：食堂午饭，随便聊聊' },
     coffee: { icon: '☕', en: 'Coffee', zh: '咖啡', ph: '例如：下午喝杯咖啡，没有固定话题' },
     trip:   { icon: '🏔️', en: 'Trip',   zh: '出行', ph: '例如：周六去徒步，一起拼天票' },
-    other:  { icon: '✨', en: 'Other',  zh: '其他', ph: '例如：一起包饺子、桌游、打球' },
+    other:  { icon: '✨', en: 'Other',  zh: '其他', ph: '例如：一起学习、包饺子、桌游、打球' },
   };
   // Meal, coffee and trip stay small (2–4). "Other" is free in what it is and how many come; time and place are still needed.
   const CAP_MAX = 4, OTHER_MAX = 12, OTHER_START = 6;
