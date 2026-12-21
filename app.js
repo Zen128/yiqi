@@ -938,43 +938,64 @@
   // Two steps: who you are, then the code sent to that email address. The same two steps
   // sign an existing user in again.
 
-  // ETH's sixteen departments, as ethz.ch lists them. The department is picked from this list;
-  // with an address from somewhere else it becomes a line of free text.
-  const ETH_DEPTS = [
-    ['D-ARCH', 'Architecture'],
-    ['D-BAUG', 'Civil, Environmental and Geomatic Engineering'],
-    ['D-BIOL', 'Biology'],
-    ['D-BSSE', 'Biosystems Science and Engineering'],
-    ['D-CHAB', 'Chemistry and Applied Biosciences'],
-    ['D-EAPS', 'Earth and Planetary Sciences'],
-    ['D-GESS', 'Humanities, Social and Political Sciences'],
-    ['D-HEST', 'Health Sciences and Technology'],
-    ['D-INFK', 'Computer Science'],
-    ['D-ITET', 'Information Technology and Electrical Engineering'],
-    ['D-MATH', 'Mathematics'],
-    ['D-MATL', 'Materials'],
-    ['D-MAVT', 'Mechanical and Process Engineering'],
-    ['D-MTEC', 'Management, Technology and Economics'],
-    ['D-PHYS', 'Physics'],
-    ['D-USYS', 'Environmental Systems Science'],
-  ];
-  // The list is shown from the start and stays while the address is, or can still become, an
-  // ETH one; it gives way to free text once the address clearly belongs somewhere else.
-  function wantsDeptList(email) {
-    const parts = String(email || '').trim().toLowerCase().split('@');
-    if (parts.length < 2) return true; // no domain yet
-    const labels = parts[parts.length - 1].split('.');
-    if (labels.length < 2) return true; // "student": still being typed
-    return labels.some((_, i) => 'ethz.ch'.startsWith(labels.slice(i).join('.')));
+  // Where people study, as each university's own website lists it: ETH's departments, UZH's
+  // and UNIL's faculties, EPFL's schools. Each entry is [what is stored, what the list shows].
+  const DEPTS = {
+    ETH: [
+      ['D-ARCH', 'D-ARCH · Architecture'],
+      ['D-BAUG', 'D-BAUG · Civil, Environmental and Geomatic Engineering'],
+      ['D-BIOL', 'D-BIOL · Biology'],
+      ['D-BSSE', 'D-BSSE · Biosystems Science and Engineering'],
+      ['D-CHAB', 'D-CHAB · Chemistry and Applied Biosciences'],
+      ['D-EAPS', 'D-EAPS · Earth and Planetary Sciences'],
+      ['D-GESS', 'D-GESS · Humanities, Social and Political Sciences'],
+      ['D-HEST', 'D-HEST · Health Sciences and Technology'],
+      ['D-INFK', 'D-INFK · Computer Science'],
+      ['D-ITET', 'D-ITET · Information Technology and Electrical Engineering'],
+      ['D-MATH', 'D-MATH · Mathematics'],
+      ['D-MATL', 'D-MATL · Materials'],
+      ['D-MAVT', 'D-MAVT · Mechanical and Process Engineering'],
+      ['D-MTEC', 'D-MTEC · Management, Technology and Economics'],
+      ['D-PHYS', 'D-PHYS · Physics'],
+      ['D-USYS', 'D-USYS · Environmental Systems Science'],
+    ],
+    UZH: [
+      'Theology and the Study of Religion', 'Law', 'Business, Economics and Informatics', 'Medicine',
+      'Vetsuisse', 'Arts and Social Sciences', 'Science',
+    ].map(name => [name, name]),
+    EPFL: [
+      ['ENAC', 'ENAC · Architecture, Civil and Environmental Engineering'],
+      ['IC', 'IC · Computer and Communication Sciences'],
+      ['SB', 'SB · Basic Sciences'],
+      ['STI', 'STI · Engineering'],
+      ['SV', 'SV · Life Sciences'],
+      ['CDM', 'CDM · Management of Technology'],
+    ],
+    UNIL: [
+      ['FTSR', 'FTSR · Theology and Sciences of Religions'],
+      ['FDCA', 'FDCA · Law, Criminal Justice and Public Administration'],
+      ['Lettres', 'Lettres · Arts and Humanities'],
+      ['SSP', 'SSP · Social, Political, Sports and Psychological Sciences'],
+      ['HEC', 'HEC · Business and Economics'],
+      ['FGSE', 'FGSE · Geosciences and Environment'],
+      ['FBM', 'FBM · Biology and Medicine'],
+    ],
+  };
+  // The university an address belongs to, by the same rule as the server ('' = none of ours).
+  function uniOfMail(email) {
+    const m = /@(?:[a-z0-9-]+\.)*(ethz|uzh|epfl|unil)\.ch$/.exec(String(email || '').trim().toLowerCase());
+    return m ? { ethz: 'ETH', uzh: 'UZH', epfl: 'EPFL', unil: 'UNIL' }[m[1]] : '';
   }
 
-  function deptControl(eth, dept = '') {
-    if (!eth) return `<input type="text" name="dept" maxlength="30" placeholder="例如：Informatik"${dept ? ` value="${esc(dept)}"` : ''}>`;
-    // something typed earlier still counts if it names a department ("phys", "d-phys")
-    const typed = dept.trim().toUpperCase().replace(/^(D-)?/, 'D-');
+  // Free text to begin with; a list once the email shows which university it is.
+  function deptControl(uni, dept = '') {
+    if (!DEPTS[uni]) return `<input type="text" name="dept" maxlength="40"${dept ? ` value="${esc(dept)}"` : ''}>`;
+    // something typed earlier still counts if it names an entry ("phys", "d-phys", "science")
+    const typed = dept.trim().toLowerCase();
+    const hit = ([value]) => typed && [value.toLowerCase(), value.toLowerCase().replace(/^d-/, '')].includes(typed);
     return `<select name="dept">
       <option value=""></option>
-      ${ETH_DEPTS.map(([code, name]) => `<option value="${code}"${code === typed ? ' selected' : ''}>${code} · ${name}</option>`).join('')}
+      ${DEPTS[uni].map(entry => `<option value="${esc(entry[0])}"${hit(entry) ? ' selected' : ''}>${esc(entry[1])}</option>`).join('')}
     </select>`;
   }
 
@@ -982,16 +1003,18 @@
   function followEmail(input) {
     const box = $('#dept-control');
     if (!box) return;
-    const eth = wantsDeptList(input.value);
-    if (eth === (box.dataset.eth === '1')) return;
+    const uni = uniOfMail(input.value);
+    if (uni === box.dataset.uni) return;
     const now = box.querySelector('[name=dept]').value;
-    box.dataset.eth = eth ? '1' : '';
-    box.innerHTML = deptControl(eth, eth ? now : '');
+    box.dataset.uni = uni;
+    box.innerHTML = deptControl(uni, uni ? now : '');
   }
+
+  const GENDERS = [['', ''], ['f', '👩 Female 女'], ['m', '👨 Male 男'], ['x', '🌈 Other 其他']];
 
   function openSignup(filled = {}) {
     const value = key => (filled[key] ? ` value="${esc(filled[key])}"` : '');
-    const eth = wantsDeptList(filled.email);
+    const uni = uniOfMail(filled.email);
     openSheet(`
       <div class="sheet-head"><h2>Say hello 先认识一下</h2>${closeButton}</div>
       <p class="sheet-sub">不需要真名、照片或自我介绍，邮箱不会展示给别人。</p>
@@ -1005,17 +1028,14 @@
         <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Weekly 组局</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities 的活动</li></ul>
         <div class="optional">
           <span class="optional-tag">Optional 选填</span>
-          <div class="optional-row">
-            <label class="field"><span>Department 院系</span>
-              <span id="dept-control" data-eth="${eth ? '1' : ''}">${deptControl(eth, filled.dept || '')}</span>
-            </label>
-            <label class="field"><span>Gender 性别</span>
-              <select name="gender">
-                ${[['', ''], ['f', '女'], ['m', '男'], ['x', '其他']].map(([k, label]) =>
-                  `<option value="${k}"${(filled.gender || '') === k ? ' selected' : ''}>${label}</option>`).join('')}
-              </select>
-            </label>
-          </div>
+          <label class="field"><span>Department 院系</span>
+            <span id="dept-control" data-uni="${uni}">${deptControl(uni, filled.dept || '')}</span>
+          </label>
+          <label class="field"><span>Gender 性别</span>
+            <select name="gender">
+              ${GENDERS.map(([k, label]) => `<option value="${k}"${(filled.gender || '') === k ? ' selected' : ''}>${label}</option>`).join('')}
+            </select>
+          </label>
         </div>
         <p class="error" id="signup-error"></p>
         <button class="btn" type="submit">Continue 继续</button>
