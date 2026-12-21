@@ -440,8 +440,7 @@
       status = '正在凑桌…';
       button = '<span class="btn-join in">已加入 ✓</span>';
     } else {
-      const drawAt = `${dayDiff(closes) === 0 ? '今晚' : '周日'} ${pad(DRAW_HOUR)}:00`;
-      status = `${count} 人想约 · ${drawAt} ${mine ? '出结果' : '凑桌'}`;
+      status = `${count} 人想约`; // when the tables are set is said once, in the card's head
       button = mine
         ? `<button class="btn-join in" data-action="pool-out" ${at}>已加入 ✓</button>`
         : isGuest()
