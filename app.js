@@ -426,10 +426,6 @@
 
   // One row of "Count me in". `mine` is my sign-up shown in this row, if any; on the plaza a
   // row is the open week at the ticked campuses, under "Mine" it is wherever I signed up.
-  // Small numbers that show the order: campus, days, +1. '' is the step to do next.
-  const stepHTML = (n, state) =>
-    `<i class="step${state ? ' ' + state : ''}" aria-hidden="true">${state === 'done' ? '✓' : n}</i>`;
-
   function poolRowHTML(slot, where, week, mine, showArea) {
     const monday = localDay(week);
     const closes = mine && mine.drawAt ? new Date(mine.drawAt) : (S.drawAt && week === S.openWeek ? new Date(S.drawAt) : drawTime(monday));
@@ -452,17 +448,15 @@
         : isGuest()
           ? '<button class="btn-join locked" data-action="students-only">仅限校内</button>'
           // grey until a campus and a day are ticked
-          : `<span class="pool-go">${stepHTML(3, missingFor(slot.key) ? 'wait' : '')}<button class="btn-join plus-one${missingFor(slot.key) ? ' off' : ''}" data-action="pool-in" ${at} aria-label="+1 算我一个">+1</button></span>`;
+          : `<button class="btn-join plus-one${missingFor(slot.key) ? ' off' : ''}" data-action="pool-in" ${at} aria-label="+1 算我一个">+1</button>`;
     }
-    const guide = !mine && !isGuest() && !drawing; // still to do: show the step numbers
     const acts = drawing ? '' : [
       mine || every ? `<button class="repeat${every ? ' on' : ''}" aria-pressed="${!!every}" data-action="repeat" ${at}>每周都 +1${every ? ' ✓' : ''}</button>` : '',
       mine ? `<button class="repeat quit" data-action="pool-out" ${at}>取消报名</button>` : '',
     ].join('');
     const ticked = mine ? mine.days : picks[slot.key];
     const days = isGuest() || drawing ? '' : `
-        <div class="pool-days${guide ? ' stepped' : ''}" aria-label="Days 哪几天可以">
-          ${guide ? stepHTML(2, ticked.length ? 'done' : shownAreas().length ? '' : 'wait') : ''}
+        <div class="pool-days" aria-label="Days 哪几天可以">
           ${WEEKDAYS.map((label, k) => {
             const on = ticked.includes(k);
             return `<button class="chip sm day${on ? ' on' : ''}" aria-pressed="${on}" data-action="day" data-key="${slot.key}" data-day="${k}">${label}</button>`;
@@ -485,21 +479,19 @@
     const monday = openWeek();
     const week = S.openWeek || isoDate(monday);
     const shown = shownAreas();
-    // The numbered steps stay while there is still something here to sign up for.
-    const guided = !isGuest() && SLOTS.some(slot => { const m = signupFor(slot.key); return !(m && cityOf(m) === city); });
     return `
       <section class="pool main">
         <div class="pool-head">
           <strong>Count me in <small>${dayDiff(monday) <= 7 ? '下周 · ' : ''}${weekRange(monday)}</small></strong>
           <ul>
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
-            <li><span>${stepHTML(1, 'key')} 选校区</span> <span>${stepHTML(2, 'key')} 选时间（可多选）</span><span>${stepHTML(3, 'key')} 点 +1</span></li>
+            <li>选好方便的校区和时间（可多选），再点 +1</li>
             <li>周日 ${pad(DRAW_HOUR)}:00 凑桌（2–${TABLE_MAX} 人），邮件通知</li>
             <li>目前仅限学校邮箱认证的用户</li>
           </ul>
         </div>
         <div class="pool-areas" aria-label="Campus 校区">
-          ${guided ? stepHTML(1, shown.length ? 'done' : '') : '<span>📍</span>'}
+          <span>📍</span>
           ${areasOf(city).map(k => {
             const on = shown.includes(k);
             return `<button class="chip sm${on ? ' on' : ''}" aria-pressed="${on}" data-action="area" data-area="${k}">${AREAS[k].label}</button>`;

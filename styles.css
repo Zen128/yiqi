@@ -229,7 +229,6 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 }
 .pool-head ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
 .pool-head li { margin: 3px 0; }
-.pool-head li span { white-space: nowrap; }
 .pool-areas {
   display: flex;
   align-items: center;
@@ -239,27 +238,6 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 }
 .chip.sm { padding: 4px 12px; font-size: 13px; }
 .pool-days { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.pool-days.stepped { grid-template-columns: auto repeat(5, minmax(0, 1fr)); align-items: center; }
-/* The order of signing up: 1 campus, 2 days, 3 +1. The step to do next is in colour. */
-.step {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px; height: 18px;
-  border: 1px solid var(--accent);
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  font-size: 11px;
-  font-style: normal;
-  font-weight: 700;
-  line-height: 1;
-}
-.step.done { border-color: transparent; background: var(--line); color: var(--muted); }
-.step.wait, .step.key { border-color: #CFC4B6; background: none; color: var(--muted); }
-.step.key { width: 15px; height: 15px; font-size: 10px; vertical-align: 1px; }
-.pool-go { display: inline-flex; align-items: center; gap: 7px; }
 .pool-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 3px; }
 .pool-acts .repeat { margin: 0; }
 .chip.day { padding: 6px 2px; text-align: center; white-space: nowrap; color: var(--muted); }
