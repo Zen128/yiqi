@@ -117,7 +117,7 @@
   })();
   let filter = 'all';
   let pending = null; // action to resume after sign-up
-  let draft = null;   // sign-up details while the emailed code is awaited: { name, dept, email }
+  let draft = null;   // sign-up details while the emailed code is awaited: { name, dept, gender, email }
   let busy = false;   // one action at a time
 
   // ---------- helpers ----------
@@ -486,7 +486,7 @@
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
             <li>选好方便的校区和时间（可多选），再点 <b class="plus-key">+1</b></li>
             <li>周日 ${pad(DRAW_HOUR)}:00 组局（2–${TABLE_MAX} 人），邮件通知</li>
-            <li>多选几天，每周也只会约上一次</li>
+            <li>午饭和咖啡每周各只会分到一组</li>
             <li>目前仅限学校邮箱认证的用户</li>
           </ul>
         </div>
@@ -997,6 +997,13 @@
         <label class="field"><span>Department 院系（选填）</span>
           <span id="dept-control" data-eth="${eth ? '1' : ''}">${deptControl(eth, filled.dept || '')}</span>
         </label>
+        <div class="field"><span>Gender 性别（选填，不公开）</span>
+          <div class="seg">
+            ${[['f', '女'], ['m', '男'], ['x', '其他'], ['', '不填']].map(([k, label]) => `
+              <label><input type="radio" name="gender" value="${k}"${(filled.gender || '') === k ? ' checked' : ''}>
+                <span>${label}</span></label>`).join('')}
+          </div>
+        </div>
         <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Weekly 组局</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities 的活动</li></ul>
         <p class="error" id="signup-error"></p>
         <button class="btn" type="submit">Continue 继续</button>
@@ -1035,6 +1042,7 @@
     const data = new FormData(form);
     const name = data.get('name').trim();
     const dept = data.get('dept').trim();
+    const gender = data.get('gender') || '';
     const email = data.get('email').trim().toLowerCase();
     const error = $('#signup-error');
     if (!name) return void (error.textContent = '请填写昵称。Please enter a nickname.');
@@ -1046,7 +1054,7 @@
     error.textContent = '';
     try {
       await sendCode(email);
-      draft = { name, dept, email };
+      draft = { name, dept, gender, email };
       openVerify();
     } catch (e) {
       error.textContent = authMessage(e, '验证码没发出去，请检查邮箱地址。Could not send the code.');
@@ -1079,9 +1087,9 @@
     button.disabled = true;
     error.textContent = '';
     try {
-      const { name, dept, email } = draft;
+      const { name, dept, gender, email } = draft;
       if (!session) setSession(await authCall('verify', { type: 'email', email, token: code }));
-      await rpc('set_profile', { p_name: name, p_dept: dept });
+      await rpc('set_profile', { p_name: name, p_dept: dept, p_gender: gender || '' });
       draft = null;
       await sync();
       closeSheet();
