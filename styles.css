@@ -332,7 +332,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .btn-join.plus-one { padding: 6px 18px; font-size: 17px; }
 .btn-join.full { background: var(--line); color: var(--muted); cursor: default; }
 .btn-join.locked { background: var(--line); color: var(--muted); font-weight: 500; }
-/* +1 before a campus is ticked */
+/* +1 before a campus and a day are ticked */
 .btn-join.off { background: var(--line); color: var(--muted); }
 
 .end-note, .empty {

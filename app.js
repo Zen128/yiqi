@@ -54,7 +54,6 @@
   const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
     'August', 'September', 'October', 'November', 'December'];
   const GUEST_NOTE = '需要学校邮箱 · 下面的活动都可以加入';
-  const NO_CAMPUS = '先选校区';
   const TROUBLE = '网络不太好，请再试一次。';
 
   // ---------- what this browser remembers ----------
@@ -92,7 +91,7 @@
     }
     return out;
   })();
-  // slot key -> the weekdays ticked before signing up (none ticked = any day is fine)
+  // slot key -> the weekdays ticked before signing up (none to begin with)
   const picks = (() => { const v = store.get('picks', {}); return isRecord(v) ? v : {}; })();
   for (const slot of SLOTS) {
     const ticked = Array.isArray(picks[slot.key]) ? picks[slot.key] : [];
@@ -337,6 +336,11 @@
     return mine ? areasOf(city).filter(k => mine.areas.includes(k)) : areaPicks[city];
   }
   const areaLabels = keys => keys.map(k => AREAS[k].label).join(' / ');
+  // What still has to be ticked before +1 works for this slot ('' = nothing).
+  function missingFor(key) {
+    const noCampus = !shownAreas().length, noDay = !(picks[key] || []).length;
+    return noCampus && noDay ? '先选校区和有空的几天' : noCampus ? '先选校区' : noDay ? '先选有空的几天' : '';
+  }
 
   // ---------- "Meet again" ----------
   // After an activity I can quietly pick who I would like to meet again. Nobody is told
@@ -442,8 +446,8 @@
         ? `<button class="btn-join in" data-action="pool-out" ${at}>已加入 ✓</button>`
         : isGuest()
           ? '<button class="btn-join locked" data-action="students-only">仅限校内</button>'
-          // grey until a campus is ticked
-          : `<button class="btn-join plus-one${where.length ? '' : ' off'}" data-action="pool-in" ${at} aria-label="+1 算我一个">+1</button>`;
+          // grey until a campus and a day are ticked
+          : `<button class="btn-join plus-one${missingFor(slot.key) ? ' off' : ''}" data-action="pool-in" ${at} aria-label="+1 算我一个">+1</button>`;
     }
     const ticked = mine ? mine.days : picks[slot.key];
     const days = isGuest() || drawing ? '' : `
@@ -1231,9 +1235,8 @@
     if (!SLOTS.some(s => s.key === key)) return;
     if (isGuest()) return toast(GUEST_NOTE);
     const where = shownAreas();
-    if (!where.length) return toast(NO_CAMPUS);
+    if (missingFor(key)) return toast(missingFor(key));
     act(async () => {
-      // Joined without choosing a day: any day is fine, so the server ticks them all.
       await rpc('count_me_in', { p_slot: key, p_areas: where, p_days: picks[key] });
       await sync();
       toast(`已加入 · ${areaLabels(where)}`);
@@ -1316,7 +1319,7 @@
       case 'join': e.stopPropagation(); requireMe(() => join(id)); break;
       case 'leave': leave(id); break;
       case 'cancel': cancel(id); break;
-      case 'pool-in': if (shownAreas().length) requireMe(() => poolIn(key)); else toast(NO_CAMPUS); break;
+      case 'pool-in': if (missingFor(key)) toast(missingFor(key)); else requireMe(() => poolIn(key)); break;
       case 'pool-out': poolOut(key); break;
       case 'students-only': toast(GUEST_NOTE); break;
       case 'repeat': toggleRepeat(key); break;
