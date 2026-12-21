@@ -426,6 +426,10 @@
 
   // One row of "Count me in". `mine` is my sign-up shown in this row, if any; on the plaza a
   // row is the open week at the ticked campuses, under "Mine" it is wherever I signed up.
+  // Small numbers that show the order: campus, days, +1. '' is the step to do next.
+  const stepHTML = (n, state) =>
+    `<i class="step${state ? ' ' + state : ''}" aria-hidden="true">${state === 'done' ? '✓' : n}</i>`;
+
   function poolRowHTML(slot, where, week, mine, showArea) {
     const monday = localDay(week);
     const closes = mine && mine.drawAt ? new Date(mine.drawAt) : (S.drawAt && week === S.openWeek ? new Date(S.drawAt) : drawTime(monday));
@@ -444,15 +448,21 @@
     } else {
       status = `${count} 人想约`; // when the tables are set is said once, in the card's head
       button = mine
-        ? `<button class="btn-join in" data-action="pool-out" ${at}>已加入 ✓</button>`
+        ? '<span class="btn-join in">已加入 ✓</span>' // leaving has a button of its own, below
         : isGuest()
           ? '<button class="btn-join locked" data-action="students-only">仅限校内</button>'
           // grey until a campus and a day are ticked
-          : `<button class="btn-join plus-one${missingFor(slot.key) ? ' off' : ''}" data-action="pool-in" ${at} aria-label="+1 算我一个">+1</button>`;
+          : `<span class="pool-go">${stepHTML(3, missingFor(slot.key) ? 'wait' : '')}<button class="btn-join plus-one${missingFor(slot.key) ? ' off' : ''}" data-action="pool-in" ${at} aria-label="+1 算我一个">+1</button></span>`;
     }
+    const guide = !mine && !isGuest() && !drawing; // still to do: show the step numbers
+    const acts = drawing ? '' : [
+      mine || every ? `<button class="repeat${every ? ' on' : ''}" aria-pressed="${!!every}" data-action="repeat" ${at}>每周都 +1${every ? ' ✓' : ''}</button>` : '',
+      mine ? `<button class="repeat quit" data-action="pool-out" ${at}>取消报名</button>` : '',
+    ].join('');
     const ticked = mine ? mine.days : picks[slot.key];
     const days = isGuest() || drawing ? '' : `
-        <div class="pool-days" aria-label="Days 哪几天可以">
+        <div class="pool-days${guide ? ' stepped' : ''}" aria-label="Days 哪几天可以">
+          ${guide ? stepHTML(2, ticked.length ? 'done' : shownAreas().length ? '' : 'wait') : ''}
           ${WEEKDAYS.map((label, k) => {
             const on = ticked.includes(k);
             return `<button class="chip sm day${on ? ' on' : ''}" aria-pressed="${on}" data-action="day" data-key="${slot.key}" data-day="${k}">${label}</button>`;
@@ -462,9 +472,9 @@
       <div class="pool-row">
         <span class="pool-icon">${slot.icon}</span>
         <div class="pool-info">
-          <strong>${slot.en} <small>${slot.zh} · ${showArea ? `${weekRange(monday)} · ${areaLabels(where)}` : slot.time}</small></strong>
+          <strong>${slot.en} <small${showArea ? '' : ' class="nb"'}>${slot.zh} · ${showArea ? `${weekRange(monday)} · ${areaLabels(where)}` : slot.time}</small></strong>
           <span>${status}</span>
-          ${(mine || every) && !drawing ? `<button class="repeat${every ? ' on' : ''}" aria-pressed="${!!every}" data-action="repeat" data-key="${slot.key}">每周都 +1${every ? ' ✓' : ''}</button>` : ''}
+          ${acts ? `<div class="pool-acts">${acts}</div>` : ''}
         </div>
         ${button}${days}
       </div>`;
@@ -475,19 +485,21 @@
     const monday = openWeek();
     const week = S.openWeek || isoDate(monday);
     const shown = shownAreas();
+    // The numbered steps stay while there is still something here to sign up for.
+    const guided = !isGuest() && SLOTS.some(slot => { const m = signupFor(slot.key); return !(m && cityOf(m) === city); });
     return `
       <section class="pool main">
         <div class="pool-head">
           <strong>Count me in <small>${dayDiff(monday) <= 7 ? '下周 · ' : ''}${weekRange(monday)}</small></strong>
           <ul>
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
-            <li>选好自己方便的校区和时间，都可以多选</li>
+            <li><span>${stepHTML(1, 'key')} 选校区</span> <span>${stepHTML(2, 'key')} 选时间（可多选）</span><span>${stepHTML(3, 'key')} 点 +1</span></li>
             <li>周日 ${pad(DRAW_HOUR)}:00 凑桌（2–${TABLE_MAX} 人），邮件通知</li>
             <li>目前仅限学校邮箱认证的用户</li>
           </ul>
         </div>
         <div class="pool-areas" aria-label="Campus 校区">
-          <span>📍</span>
+          ${guided ? stepHTML(1, shown.length ? 'done' : '') : '<span>📍</span>'}
           ${areasOf(city).map(k => {
             const on = shown.includes(k);
             return `<button class="chip sm${on ? ' on' : ''}" aria-pressed="${on}" data-action="area" data-area="${k}">${AREAS[k].label}</button>`;
@@ -562,7 +574,10 @@
       </section>
       ${poolHTML()}
       <div class="section-head">
-        <h2>Activities <small>大家发起的活动</small></h2>
+        <div class="section-top">
+          <h2>Activities <small>大家发起的活动</small></h2>
+          <button class="chip sm create" data-action="create">发起活动</button>
+        </div>
         <p>不想等到下周？直接加入，或者自己发起一个。</p>
       </div>
       <div class="filters" role="tablist">
@@ -585,8 +600,7 @@
     } else if (items.length) {
       html += '<p class="end-note"><b>That\'s everything.</b>就这些了，一起见面吧～</p>';
     } else {
-      html += `<p class="empty"><b>Nothing here yet.</b>还没有人发起，不如你来开个头？</p>
-         <div class="list"><button class="btn" data-action="create">Create 发起活动</button></div>`;
+      html += '<p class="empty"><b>Nothing here yet.</b>还没有人发起，不如你来开个头？</p>';
     }
     html += '<p class="foot"><a href="privacy.html">Privacy 隐私</a> · <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a></p>';
     return html;
@@ -1386,6 +1400,7 @@
       render();
       await rpc('set_areas', { p_areas: next });
       await sync();
+      toast(`校区已更新 · ${areaLabels(next)}`);
     });
   }
 
@@ -1407,6 +1422,7 @@
       render();
       await rpc('set_days', { p_slot: key, p_days: days });
       await sync();
+      toast(`${SLOTS.find(s => s.key === key).zh}时间已更新 · ${days.map(k => WEEKDAYS[k]).join('、')}`);
     });
   }
 
