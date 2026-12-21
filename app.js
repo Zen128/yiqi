@@ -339,7 +339,7 @@
   // What still has to be ticked before +1 works for this slot ('' = nothing).
   function missingFor(key) {
     const noCampus = !shownAreas().length, noDay = !(picks[key] || []).length;
-    return noCampus && noDay ? '先选校区和有空的几天' : noCampus ? '先选校区' : noDay ? '先选有空的几天' : '';
+    return noCampus && noDay ? '先选校区和时间' : noCampus ? '先选校区' : noDay ? '先选时间' : '';
   }
 
   // ---------- "Meet again" ----------
@@ -480,7 +480,7 @@
           <strong>Count me in <small>${dayDiff(monday) <= 7 ? '下周 · ' : ''}${weekRange(monday)}</small></strong>
           <ul>
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
-            <li>选好方便的校区和有空的几天，都可以多选</li>
+            <li>选好自己方便的校区和时间，都可以多选</li>
             <li>周日 ${pad(DRAW_HOUR)}:00 凑桌（2–${TABLE_MAX} 人），邮件通知</li>
             <li>仅限学校邮箱认证的用户</li>
           </ul>
