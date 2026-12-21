@@ -229,6 +229,18 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 }
 .pool-head ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
 .pool-head li { margin: 3px 0; }
+/* "+1" in the text looks like the button it means (as it is before anything is ticked). */
+.plus-key {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+}
 .pool-areas {
   display: flex;
   align-items: center;

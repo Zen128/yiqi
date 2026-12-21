@@ -484,7 +484,7 @@
           <strong>Count me in <small>${dayDiff(monday) <= 7 ? '下周 · ' : ''}${weekRange(monday)}</small></strong>
           <ul>
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
-            <li>选好方便的校区和时间（可多选），再点 +1</li>
+            <li>选好方便的校区和时间（可多选），再点 <b class="plus-key">+1</b></li>
             <li>周日 ${pad(DRAW_HOUR)}:00 凑桌（2–${TABLE_MAX} 人），邮件通知</li>
             <li>目前仅限学校邮箱认证的用户</li>
           </ul>
