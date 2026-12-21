@@ -1010,7 +1010,28 @@
     box.innerHTML = deptControl(uni, uni ? now : '');
   }
 
-  const GENDERS = [['', ''], ['f', '👩 Female 女'], ['m', '👨 Male 男'], ['x', '🌈 Other 其他']];
+  // \uFE0E keeps the symbols as plain glyphs (no emoji boxes on phones)
+  const GENDERS = [
+    ['', '', ''],
+    ['f', '<i class="g g-f">♀\uFE0E</i>', 'Female 女'],
+    ['m', '<i class="g g-m">♂\uFE0E</i>', 'Male 男'],
+    ['x', '<i class="g">🌈</i>', 'Other 其他'],
+  ];
+  // What the gender field shows for a value: its coloured symbol and its name (nothing for '').
+  function genderFace(value) {
+    const [, icon, label] = GENDERS.find(g => g[0] === value) || GENDERS[0];
+    return label ? `${icon}<span>${label}</span>` : '';
+  }
+
+  // A small list of our own (the phone's built-in one cannot colour the symbols).
+  function closePicks() {
+    const open = [...document.querySelectorAll('.pick-list:not([hidden])')];
+    for (const list of open) {
+      list.hidden = true;
+      list.parentNode.querySelector('.pick-btn').setAttribute('aria-expanded', 'false');
+    }
+    return open.length > 0;
+  }
 
   function openSignup(filled = {}) {
     const value = key => (filled[key] ? ` value="${esc(filled[key])}"` : '');
@@ -1032,11 +1053,15 @@
             <label class="field"><span>Department 院系</span>
               <span id="dept-control" data-uni="${uni}">${deptControl(uni, filled.dept || '')}</span>
             </label>
-            <label class="field"><span>Gender 性别</span>
-              <select name="gender">
-                ${GENDERS.map(([k, label]) => `<option value="${k}"${(filled.gender || '') === k ? ' selected' : ''}>${label}</option>`).join('')}
-              </select>
-            </label>
+            <div class="field"><span>Gender 性别</span>
+              <div class="pick">
+                <input type="hidden" name="gender" value="${esc(filled.gender || '')}">
+                <button type="button" class="pick-btn" data-action="pick-open" aria-haspopup="listbox" aria-expanded="false" aria-label="Gender 性别">${genderFace(filled.gender || '')}</button>
+                <div class="pick-list" role="listbox" hidden>
+                  ${GENDERS.map(([k, icon, label]) => `<button type="button" role="option" data-action="pick-set" data-value="${k}">${label ? `${icon}<span>${label}</span>` : '<i class="g">–</i><span class="pick-none">None 不填</span>'}</button>`).join('')}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <p class="error" id="signup-error"></p>
@@ -1582,12 +1607,29 @@
 
   document.addEventListener('click', e => {
     if (e.target === backdrop) return dismissSheet();
+    if (!e.target.closest('.pick')) closePicks();
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const { action, id, key } = el.dataset;
     if (el.tagName === 'A') e.preventDefault();
 
     switch (action) {
+      case 'pick-open': {
+        const list = el.parentNode.querySelector('.pick-list');
+        const opening = list.hidden;
+        closePicks();
+        list.hidden = !opening;
+        el.setAttribute('aria-expanded', String(opening));
+        break;
+      }
+      case 'pick-set': {
+        const pick = el.closest('.pick');
+        pick.querySelector('input').value = el.dataset.value;
+        pick.querySelector('.pick-btn').innerHTML = genderFace(el.dataset.value);
+        closePicks();
+        pick.querySelector('.pick-btn').focus();
+        break;
+      }
       case 'nav': view = el.dataset.view; render(); window.scrollTo(0, 0); break;
       case 'filter': filter = el.dataset.filter; render(); break;
       case 'open': openDetail(id); break;
@@ -1626,7 +1668,7 @@
   });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !hidePic()) dismissSheet();
+    if (e.key === 'Escape' && !hidePic() && !closePicks()) dismissSheet();
     if (e.key === 'Enter' && e.target.classList?.contains('card')) openDetail(e.target.dataset.id);
   });
 
