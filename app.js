@@ -562,7 +562,7 @@
     let html = `
       <section class="hero">
         <h1 style="--fit: ${CITIES[city].fit}">${CITIES[city].headline}</h1>
-        <p>反正都要吃饭，不如一起？</p>
+        <p>反正都得吃饭，要不要一起？</p>
       </section>
       ${poolHTML()}
       <div class="section-head">
