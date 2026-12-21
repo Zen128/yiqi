@@ -54,6 +54,7 @@
   const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
     'August', 'September', 'October', 'November', 'December'];
   const GUEST_NOTE = '需要学校邮箱 · 下面的活动都可以加入';
+  const NO_CAMPUS = '先选校区';
   const TROUBLE = '网络不太好，请再试一次。';
 
   // ---------- what this browser remembers ----------
@@ -81,15 +82,13 @@
   let city = store.get('city', 'zurich');
   if (!CITIES[city]) city = 'zurich';
   const areasOf = c => Object.keys(AREAS).filter(k => AREAS[k].city === c);
-  // city -> the campuses ticked there before signing up (always at least one)
+  // city -> the campuses ticked there before signing up (none to begin with)
   const areaPicks = (() => {
-    const saved = store.get('areas', {});
-    const old = store.get('area', null); // earlier versions remembered a single campus
+    const saved = store.get('campuses', {});
     const out = {};
     for (const c of Object.keys(CITIES)) {
-      const ticked = isRecord(saved) && Array.isArray(saved[c]) ? saved[c] : (AREAS[old] && AREAS[old].city === c ? [old] : []);
+      const ticked = isRecord(saved) && Array.isArray(saved[c]) ? saved[c] : [];
       out[c] = areasOf(c).filter(k => ticked.includes(k));
-      if (!out[c].length) out[c] = areasOf(c).slice(0, 1);
     }
     return out;
   })();
@@ -426,7 +425,7 @@
     const closes = mine && mine.drawAt ? new Date(mine.drawAt) : (S.drawAt && week === S.openWeek ? new Date(S.drawAt) : drawTime(monday));
     const drawing = Date.now() >= closes.getTime(); // Sunday evening has passed: tables are being set
     // Everyone waiting in this row's city, whichever campuses they ticked.
-    const rowCity = (AREAS[where[0]] || {}).city;
+    const rowCity = mine ? cityOf(mine) : city;
     const count = (Array.isArray(S.pool[slot.key]) ? S.pool[slot.key] : [])
       .filter(set => Array.isArray(set) && AREAS[set[0]] && AREAS[set[0]].city === rowCity).length;
     const every = standingFor(slot.key);
@@ -443,7 +442,8 @@
         ? `<button class="btn-join in" data-action="pool-out" ${at}>已加入 ✓</button>`
         : isGuest()
           ? '<button class="btn-join locked" data-action="students-only">仅限校内</button>'
-          : `<button class="btn-join plus-one" data-action="pool-in" ${at} aria-label="+1 算我一个">+1</button>`;
+          // grey until a campus is ticked
+          : `<button class="btn-join plus-one${where.length ? '' : ' off'}" data-action="pool-in" ${at} aria-label="+1 算我一个">+1</button>`;
     }
     const ticked = mine ? mine.days : picks[slot.key];
     const days = isGuest() || drawing ? '' : `
@@ -1231,6 +1231,7 @@
     if (!SLOTS.some(s => s.key === key)) return;
     if (isGuest()) return toast(GUEST_NOTE);
     const where = shownAreas();
+    if (!where.length) return toast(NO_CAMPUS);
     act(async () => {
       // Joined without choosing a day: any day is fine, so the server ticks them all.
       await rpc('count_me_in', { p_slot: key, p_areas: where, p_days: picks[key] });
@@ -1239,16 +1240,17 @@
     });
   }
 
-  // Campuses can be ticked together; one always stays ticked.
+  // Campuses can be ticked together. None is ticked to begin with; once I am signed up,
+  // one always stays ticked.
   function toggleArea(k) {
     if (!AREAS[k] || AREAS[k].city !== city) return;
     const chosen = new Set(shownAreas());
     if (!chosen.delete(k)) chosen.add(k);
     const next = areasOf(city).filter(a => chosen.has(a));
-    if (!next.length) return toast('至少留一个校区');
-    areaPicks[city] = next;
-    store.set('areas', areaPicks);
     const mine = signupsHere();
+    if (mine.length && !next.length) return toast('至少留一个校区');
+    areaPicks[city] = next;
+    store.set('campuses', areaPicks);
     if (!mine.length) return render();
     act(async () => {
       for (const entry of mine) entry.areas = next; // shown at once; the server confirms
@@ -1314,7 +1316,7 @@
       case 'join': e.stopPropagation(); requireMe(() => join(id)); break;
       case 'leave': leave(id); break;
       case 'cancel': cancel(id); break;
-      case 'pool-in': requireMe(() => poolIn(key)); break;
+      case 'pool-in': if (shownAreas().length) requireMe(() => poolIn(key)); else toast(NO_CAMPUS); break;
       case 'pool-out': poolOut(key); break;
       case 'students-only': toast(GUEST_NOTE); break;
       case 'repeat': toggleRepeat(key); break;
