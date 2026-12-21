@@ -339,7 +339,7 @@
   // What still has to be ticked before +1 works for this slot ('' = nothing).
   function missingFor(key) {
     const noCampus = !shownAreas().length, noDay = !(picks[key] || []).length;
-    return noCampus && noDay ? '先选校区和时间' : noCampus ? '先选校区' : noDay ? '先选时间' : '';
+    return noCampus && noDay ? '请选校区和时间' : noCampus ? '请选校区' : noDay ? '请选时间' : '';
   }
 
   // ---------- "Meet again" ----------
@@ -581,7 +581,7 @@
            <div class="list"><button class="btn quiet" data-action="retry">Retry 重试</button></div>`
         : '<p class="empty"><b>Loading…</b>正在加载。</p>';
     } else if (items.length) {
-      html += '<p class="end-note"><b>That\'s everything.</b>就这些了，一起见面吧。</p>';
+      html += '<p class="end-note"><b>That\'s everything.</b>就这些了，一起见面吧～</p>';
     } else {
       html += `<p class="empty"><b>Nothing here yet.</b>还没有人发起，不如你来开个头？</p>
          <div class="list"><button class="btn" data-action="create">Create 发起活动</button></div>`;
