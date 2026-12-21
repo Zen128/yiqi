@@ -938,8 +938,52 @@
   // Two steps: who you are, then the code sent to that email address. The same two steps
   // sign an existing user in again.
 
+  // ETH's sixteen departments, as ethz.ch lists them. With an ETH address the department is
+  // picked from this list; with any other address it stays a line of free text.
+  const ETH_DEPTS = [
+    ['D-ARCH', 'Architecture'],
+    ['D-BAUG', 'Civil, Environmental and Geomatic Engineering'],
+    ['D-BIOL', 'Biology'],
+    ['D-BSSE', 'Biosystems Science and Engineering'],
+    ['D-CHAB', 'Chemistry and Applied Biosciences'],
+    ['D-EAPS', 'Earth and Planetary Sciences'],
+    ['D-GESS', 'Humanities, Social and Political Sciences'],
+    ['D-HEST', 'Health Sciences and Technology'],
+    ['D-INFK', 'Computer Science'],
+    ['D-ITET', 'Information Technology and Electrical Engineering'],
+    ['D-MATH', 'Mathematics'],
+    ['D-MATL', 'Materials'],
+    ['D-MAVT', 'Mechanical and Process Engineering'],
+    ['D-MTEC', 'Management, Technology and Economics'],
+    ['D-PHYS', 'Physics'],
+    ['D-USYS', 'Environmental Systems Science'],
+  ];
+  const isEthMail = email => /@([a-z0-9-]+\.)*ethz\.ch$/i.test(String(email || '').trim());
+
+  function deptControl(eth, dept = '') {
+    if (!eth) return `<input type="text" name="dept" maxlength="30" placeholder="例如：Informatik"${dept ? ` value="${esc(dept)}"` : ''}>`;
+    // something typed earlier still counts if it names a department ("phys", "d-phys")
+    const typed = dept.trim().toUpperCase().replace(/^(D-)?/, 'D-');
+    return `<select name="dept">
+      <option value="">不填</option>
+      ${ETH_DEPTS.map(([code, name]) => `<option value="${code}"${code === typed ? ' selected' : ''}>${code} · ${name}</option>`).join('')}
+    </select>`;
+  }
+
+  // The department field follows the email address as it is typed.
+  function followEmail(input) {
+    const box = $('#dept-control');
+    if (!box) return;
+    const eth = isEthMail(input.value);
+    if (eth === (box.dataset.eth === '1')) return;
+    const now = box.querySelector('[name=dept]').value;
+    box.dataset.eth = eth ? '1' : '';
+    box.innerHTML = deptControl(eth, eth ? now : '');
+  }
+
   function openSignup(filled = {}) {
     const value = key => (filled[key] ? ` value="${esc(filled[key])}"` : '');
+    const eth = isEthMail(filled.email);
     openSheet(`
       <div class="sheet-head"><h2>Say hello 先认识一下</h2>${closeButton}</div>
       <p class="sheet-sub">不需要真名、照片或自我介绍，邮箱不会展示给别人。</p>
@@ -947,13 +991,13 @@
         <label class="field"><span>Nickname 昵称 · 见面时怎么叫你</span>
           <input type="text" name="name" maxlength="20" placeholder="小雨 / Leo" autocomplete="nickname"${value('name')} required>
         </label>
-        <label class="field"><span>Department 院系（选填）</span>
-          <input type="text" name="dept" maxlength="30" placeholder="D-PHYS"${value('dept')}>
-        </label>
         <label class="field"><span>Email 邮箱</span>
           <input type="email" name="email" placeholder="you@student.ethz.ch" autocomplete="email" inputmode="email"${value('email')} required>
         </label>
-        <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Weekly 每周组局</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities</li></ul>
+        <label class="field"><span>Department 院系（选填）</span>
+          <span id="dept-control" data-eth="${eth ? '1' : ''}">${deptControl(eth, filled.dept || '')}</span>
+        </label>
+        <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Weekly 组局</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities 的活动</li></ul>
         <p class="error" id="signup-error"></p>
         <button class="btn" type="submit">Continue 继续</button>
       </form>`);
@@ -1552,7 +1596,12 @@
     if (e.target.id === 'chat-form') submitChat(e.target);
   });
 
+  document.addEventListener('input', e => {
+    if (e.target.name === 'email' && e.target.closest('#signup-form')) followEmail(e.target);
+  });
+
   document.addEventListener('change', e => {
+    if (e.target.name === 'email' && e.target.closest('#signup-form')) return followEmail(e.target); // autofill
     if (e.target.name === 'pic' && e.target.closest('#chat-form')) return sendPic(e.target.closest('#chat-form'), e.target);
     const form = e.target.closest('#create-form');
     if (!form) return;
