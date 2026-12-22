@@ -1078,7 +1078,7 @@
         <label class="field"><span>Email 邮箱</span>
           <input type="email" name="email" placeholder="you@student.ethz.ch" autocomplete="email" inputmode="email"${value('email')} required>
         </label>
-        <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Weekly 组局</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities 的活动</li></ul>
+        <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Weekly 组局</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities 活动</li></ul>
         <div class="optional">
           <span class="optional-tag">Optional 选填</span>
           <div class="optional-row">
