@@ -487,7 +487,7 @@
           <strong>Weekly <small>每周组局 · ${dayDiff(monday) <= 7 ? '下周 ' : ''}${weekRange(monday)}</small></strong>
           <ul>
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
-            <li>选好校区和时间（多选更易组局），再点 <b class="plus-key">+1</b></li>
+            <li>选好校区和时间（多选更容易组局），再点 <b class="plus-key">+1</b></li>
             <li>周日 ${pad(DRAW_HOUR)}:00 组局（2–${TABLE_MAX} 人），邮件通知</li>
             <li>午饭和咖啡每周各只会分到一组</li>
             <li>目前仅限学校邮箱认证的用户</li>
