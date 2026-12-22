@@ -105,7 +105,7 @@
   const announced = new Set(getList('tables'));  // tables I have already been told about
 
   // What the server last said (see public.state in server/schema.sql).
-  let S = { me: null, activities: [], pool: {}, signups: [], standing: [], met: [], openWeek: null, drawAt: null };
+  let S = { me: null, activities: [], pool: {}, signups: [], standing: [], met: [], openWeek: null, drawAt: null, paused: [] };
   let me = null;       // S.me: { id, name, dept, uni, email }; uni is empty for a 校外用户
   let loaded = false;  // the first answer has arrived
   let offline = false; // the last attempt to reach the server failed
@@ -488,6 +488,7 @@
       <section class="pool main">
         <div class="pool-head">
           <strong>Weekly <small>每周组局 · ${dayDiff(monday) <= 7 ? '下周 ' : ''}${weekRange(monday)}</small></strong>
+          ${Array.isArray(S.paused) && S.paused.length ? `<p class="pool-pause">${S.paused.map(w => weekRange(localDay(w))).join('、')} 假期暂停</p>` : ''}
           <ul>
             <li>不用发起，每周报一次名，也可以设成每周自动</li>
             <li>选好校区和时间（多选更好组局），再点 <b class="plus-key">+1</b></li>
