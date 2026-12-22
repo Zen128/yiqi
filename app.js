@@ -748,7 +748,7 @@
 
     let action;
     if (a.mine) action = `<button class="link sheet-link" data-action="cancel" data-id="${esc(a.id)}">Cancel activity 取消活动</button>`;
-    else if (inIt) action = `<button class="link sheet-link" data-action="leave" data-id="${esc(a.id)}">${a.matched ? "Can't make it 来不了" : 'Leave 退出活动'}</button>`;
+    else if (inIt) action = `<button class="link sheet-link" data-action="leave" data-id="${esc(a.id)}">${a.matched ? "Can't make it 取消参加" : 'Leave 退出活动'}</button>`;
     else if (free <= 0) action = '<button class="btn" disabled>Full 已满</button>';
     else action = `<button class="btn plus-one" data-action="join" data-id="${esc(a.id)}" aria-label="+1 加入">+1</button>`;
 
@@ -1458,7 +1458,7 @@
     if (!a) return;
     const isTable = !!a.matched;
     if (isTable) {
-      return ask({ title: "Can't make it? 确定来不了吗？", text: '同桌的人会收到通知。', yesLabel: "Can't make it 来不了" },
+      return ask({ title: "Can't make it? 确定取消参加吗？", text: '同桌的人会收到通知。', yesLabel: "Can't make it 取消参加" },
         () => doLeave(id, true), () => openDetail(id));
     }
     doLeave(id, false);
