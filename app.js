@@ -771,7 +771,7 @@
       ${a.note ? `<div class="note">${esc(a.note)}</div>` : ''}
       ${a.matched && me ? `<div class="box box-mail">
           <strong>Email 邮件通知和提醒</strong>
-          组局结果已发到 ${esc(me.email)}，见面前一天再提醒一次。
+          组局结果已发到 ${esc(me.email)}，见面前一小时再提醒一次。
         </div>` : ''}
       ${a.fdp ? `<div class="box box-fdp">
           <strong>Friends Day Pass · CHF ${FDP_PRICE}</strong>
