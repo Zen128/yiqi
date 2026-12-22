@@ -645,8 +645,24 @@
                <div class="list"><button class="btn quiet" data-action="nav" data-view="plaza">Plaza 去广场</button></div>`;
     }
     html += againHTML();
+    html += prefsHTML();
     html += '<p class="foot"><button class="link" data-action="delete-account">Delete account 注销账号</button></p>';
     return html;
+  }
+
+  // Weekly preferences: both optional, both kept without exception when groups are made.
+  const PREFS = [['min3', '至少三人'], ['same', '仅同性']];
+  function prefsHTML() {
+    if (!me.uni) return ''; // Weekly is for school addresses
+    return `
+      <h2 class="group-title">Preferences <small>组局偏好（选填）</small></h2>
+      <section class="prefs">
+        <div class="prefs-row">${PREFS.map(([key, label]) => {
+          const on = !!me[key];
+          return `<button class="repeat${on ? ' on' : ''}" aria-pressed="${on}" data-action="pref" data-key="${key}">${label}${on ? ' ✓' : ''}</button>`;
+        }).join('')}</div>
+        <p class="prefs-note">仅用于 Weekly，别人看不到。设置偏好后，组局成功的机会可能会变小。</p>
+      </section>`;
   }
 
   // The headline stays on one line: phones use different fonts, so it is measured here
@@ -712,6 +728,7 @@
     pending = null;
     draft = null;
     asking = null;
+    wanted = null;
     closeSheet();
   }
 
@@ -1563,6 +1580,32 @@
     });
   }
 
+  // "至少三人" / "仅同性". The second needs my gender: asked for here if it was left empty.
+  function setPrefs(next, gender) {
+    act(async () => {
+      await rpc('set_prefs', { p_min3: next.min3, p_same: next.same, ...(gender ? { p_gender: gender } : {}) });
+      await sync();
+      closeSheet();
+      const [key, label] = PREFS.find(([k]) => next[k] !== next.was[k]);
+      toast(next[key] ? `已设置：${label}` : `已取消：${label}`);
+    });
+  }
+
+  let wanted = null; // the preferences waiting for a gender to be chosen
+  function togglePref(key) {
+    if (!me || !PREFS.some(([k]) => k === key)) return;
+    const was = { min3: !!me.min3, same: !!me.same };
+    const next = { ...was, [key]: !was[key], was };
+    if (key === 'same' && next.same && !me.gender) {
+      wanted = next;
+      return openSheet(`
+        <div class="sheet-head"><h2>Gender 性别</h2>${closeButton}</div>
+        <p class="sheet-sub">“仅同性”需要知道你的性别。只用于组局，别人看不到。</p>
+        <div class="ask">${GENDERS.map(([value, html]) => `<button class="btn quiet pref-gender" data-action="pref-gender" data-value="${value}">${html}</button>`).join('')}</div>`);
+    }
+    setPrefs(next);
+  }
+
   // ---------- the operator's links ----------
 
   // The weekly email to the operator has a link to hold the tables back and one to send them
@@ -1668,6 +1711,8 @@
       case 'pool-out': poolOut(key); break;
       case 'students-only': toast(GUEST_NOTE); break;
       case 'repeat': toggleRepeat(key); break;
+      case 'pref': togglePref(key); break;
+      case 'pref-gender': if (wanted) { const next = wanted; wanted = null; setPrefs(next, el.dataset.value); } break;
       case 'day': toggleDay(key, Number(el.dataset.day)); break;
       case 'area': toggleArea(el.dataset.area); break;
       case 'city': openCity(); break;
