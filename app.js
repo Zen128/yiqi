@@ -1,4 +1,4 @@
-/* Yiqi — the site.
+/* YiQi — the site.
  * Talks to the Supabase project named in config.js: sign-in is a code sent by email, and
  * every action is one database function (see server/schema.sql). The page keeps a copy of
  * what the server last said in `S` and draws everything from that.
