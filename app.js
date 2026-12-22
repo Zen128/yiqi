@@ -41,12 +41,12 @@
     zurich: {
       label: 'Zürich', unis: 'ETH · UZH',
       headline: 'Mensa tastes better together.', fit: 13.1, // fit: line width ÷ font size
-      placePh: 'ETH Polymensa 入口',
+      placePh: { meal: 'ETH Polymensa 入口', coffee: 'ETH Polyterrasse', trip: 'Zürich HB', other: 'Zürich HB' },
     },
     lausanne: {
       label: 'Lausanne', unis: 'EPFL · UNIL',
       headline: 'Cafeteria tastes better together.', fit: 14.2,
-      placePh: 'EPFL Esplanade',
+      placePh: { meal: 'EPFL Esplanade', coffee: 'Rolex Learning Center', trip: 'Gare de Lausanne', other: 'Gare de Lausanne' },
     },
   };
   const EN_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1353,7 +1353,7 @@
         </label>
         ${whenFieldsHTML(next)}
         <label class="field"><span>Where 在哪里见</span>
-          <input type="text" name="place" maxlength="40" placeholder="${CITIES[city].placePh}" required>
+          <input type="text" name="place" maxlength="40" placeholder="${CITIES[city].placePh.meal}" required>
         </label>
         <div class="field">
           <span class="field-label">Group size 人数（含你自己）</span>
@@ -1720,6 +1720,7 @@
     if (e.target.name === 'type') {
       const type = e.target.value;
       form.elements.title.placeholder = TYPES[type].ph;
+      form.elements.place.placeholder = CITIES[city].placePh[type];
       $('#fdp-row').hidden = type !== 'trip';
       if (type !== 'trip') form.elements.fdp.checked = false;
       $('#cap-seg').hidden = type === 'other';
