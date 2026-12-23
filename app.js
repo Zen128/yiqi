@@ -1017,8 +1017,7 @@
   // Optional, after a +1: an email to hear once when that city opens.
   function openNotify(w) {
     openSheet(`
-      <div class="sheet-head"><h2>Notify me 开放时通知我</h2>${closeButton}</div>
-      <p class="wish-thanks">期待在你的城市也能一起！</p>
+      <div class="sheet-head"><h2>期待在你的城市也能一起！</h2>${closeButton}</div>
       <p class="wish-note">${esc(w.label)} 开放时，想收到一封邮件吗？留下邮箱就好。</p>
       <form id="notify-form" data-city="${esc(w.key)}" novalidate>
         <label class="field"><span>Email 邮箱</span>
