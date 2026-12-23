@@ -941,7 +941,119 @@
             <span><strong>${c.label}</strong><small>${c.unis}</small></span>
             <span class="city-check">${k === city ? '✓' : ''}</span>
           </button>`).join('')}
+        <button class="city-row" data-action="wishes">
+          <span><strong>其他城市</strong><small>还没开放 · 先 +1</small></span>
+          <span class="city-next">›</span>
+        </button>
       </div>`);
+  }
+
+  // ---------- cities YiQi is not in yet ----------
+  // Anyone can +1 a city, signed in or not: we only count. A random id kept in this browser
+  // makes one person count once.
+  let device = '';
+  function deviceId() {
+    if (device) return device;
+    device = store.get('device', '');
+    if (typeof device !== 'string' || !/^[A-Za-z0-9-]{16,64}$/.test(device)) {
+      device = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+      store.set('device', device);
+    }
+    return device;
+  }
+
+  let wishes = null; // [{ key, label, zh, n, mine, told }], null until the first answer
+
+  function wishesHTML() {
+    const rows = wishes === null ? '' : wishes.map(w => `
+        <div class="wish-row">
+          <span class="wish-name"><strong>${esc(w.label)}</strong>${w.zh ? `<small>${esc(w.zh)}</small>` : ''}</span>
+          <span class="wish-n">${w.told ? '<span title="开放时通知">✉︎</span> ' : ''}${w.n ? `${w.n} 人` : ''}</span>
+          ${w.mine
+            ? `<button class="btn-join in" data-action="wish" data-city="${esc(w.key)}" data-label="${esc(w.label)}" data-on="0" aria-label="取消 +1">已 +1 ✓</button>`
+            : `<button class="btn-join plus-one" data-action="wish" data-city="${esc(w.key)}" data-label="${esc(w.label)}" data-on="1" aria-label="+1">+1</button>`}
+        </div>`).join('');
+    return `
+      <div class="sheet-head"><h2>Other cities 其他城市</h2>${closeButton}</div>
+      <p class="wish-note">想让 YiQi 也来你的城市？点 +1 就好，不用注册。人数够了就开放。</p>
+      <div class="wishes">${rows}</div>
+      <form id="wish-form" class="wish-row wish-add">
+        <input type="text" name="city" maxlength="30" placeholder="其他城市，例如 Delft" aria-label="City 城市" autocomplete="off" required>
+        <button class="btn-join plus-one" type="submit" aria-label="+1">+1</button>
+      </form>`;
+  }
+
+  // Draw the list again where it stands (keeps the scroll position and what is being typed).
+  function drawWishes() {
+    if (!backdrop.classList.contains('open') || !sheet.querySelector('.wishes')) return;
+    const typed = sheet.querySelector('#wish-form input').value;
+    const top = sheet.scrollTop;
+    sheet.innerHTML = `<div class="grabber"></div>${wishesHTML()}`;
+    sheet.querySelector('#wish-form input').value = typed;
+    sheet.scrollTop = top;
+  }
+
+  function openWishes() {
+    openSheet(wishesHTML());
+    rpc('wanted', { p_device: deviceId() })
+      .then(list => { wishes = Array.isArray(list) ? list : []; drawWishes(); })
+      .catch(() => { if (wishes === null) toast(TROUBLE); });
+  }
+
+  function wish(name, on, label, form) {
+    act(async () => {
+      const before = new Set((wishes || []).filter(w => w.mine).map(w => w.key));
+      const list = await rpc('want_city', { p_city: name, p_device: deviceId(), p_on: on });
+      wishes = Array.isArray(list) ? list : [];
+      if (form && form.isConnected) form.reset();
+      toast(on ? `已 +1：${label}` : `已取消：${label}`);
+      const fresh = on && wishes.find(w => w.mine && !before.has(w.key));
+      // counted already; now thank them and ask, once, whether to write when the city opens
+      if (fresh && !fresh.told && sheet.querySelector('.wishes')) openNotify(fresh);
+      else drawWishes();
+    });
+  }
+
+  // Optional, after a +1: an email (and university) to hear once when that city opens.
+  function openNotify(w) {
+    openSheet(`
+      <div class="sheet-head"><h2>Notify me 开放时通知我</h2>${closeButton}</div>
+      <p class="wish-thanks">期待在你的城市也能一起！</p>
+      <form id="notify-form" data-city="${esc(w.key)}" novalidate>
+        <div class="optional">
+          <span class="optional-tag">Optional 选填</span>
+          <p class="optional-note">${esc(w.label)} 开放时，想收到一封邮件吗？留下邮箱就好。</p>
+          <label class="field"><span>Email 邮箱</span>
+            <input type="email" name="email" maxlength="120" autocomplete="email" inputmode="email" value="${esc(me ? me.email : '')}">
+          </label>
+          <label class="field"><span>University 学校</span>
+            <input type="text" name="uni" maxlength="40" value="${esc(me && me.uni ? me.uni : '')}">
+          </label>
+        </div>
+        <p class="error" id="notify-error"></p>
+        <button class="btn" type="submit">通知我</button>
+        <button class="btn quiet" type="button" data-action="wishes-back">不用了</button>
+      </form>`);
+  }
+
+  function submitNotify(form) {
+    const email = form.elements.email.value.trim().toLowerCase();
+    const error = $('#notify-error');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void (error.textContent = '请填写邮箱。');
+    error.textContent = '';
+    act(async () => {
+      const list = await rpc('want_notify', {
+        p_city: form.dataset.city, p_device: deviceId(), p_email: email, p_uni: form.elements.uni.value.trim(),
+      });
+      wishes = Array.isArray(list) ? list : wishes;
+      openSheet(wishesHTML());
+      toast('开放时会发邮件告诉你');
+    });
+  }
+
+  function submitWish(form) {
+    const name = form.elements.city.value.trim();
+    if (name) wish(name, true, name, form);
   }
 
   function setCity(next) {
@@ -1717,6 +1829,9 @@
       case 'area': toggleArea(el.dataset.area); break;
       case 'city': openCity(); break;
       case 'set-city': setCity(el.dataset.city); break;
+      case 'wishes': openWishes(); break;
+      case 'wishes-back': openSheet(wishesHTML()); break;
+      case 'wish': wish(el.dataset.city, el.dataset.on === '1', el.dataset.label); break;
       case 'create': requireMe(openCreate); break;
       case 'signup': pending = null; openSignup(); break;
       case 'signup-back': { const filled = draft || {}; draft = null; openSignup(filled); break; }
@@ -1751,6 +1866,8 @@
     if (e.target.id === 'verify-form') submitVerify(e.target);
     if (e.target.id === 'create-form') submitCreate(e.target);
     if (e.target.id === 'chat-form') submitChat(e.target);
+    if (e.target.id === 'wish-form') submitWish(e.target);
+    if (e.target.id === 'notify-form') submitNotify(e.target);
   });
 
   document.addEventListener('input', e => {

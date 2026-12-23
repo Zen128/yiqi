@@ -900,6 +900,44 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .city-row strong { display: block; font-size: 16px; }
 .city-row small { color: var(--muted); font-size: 13px; }
 .city-check { color: var(--accent); font-weight: 600; }
+.city-next { color: var(--muted); font-size: 20px; line-height: 1; }
+
+/* cities that are not open yet: a name, how many want it, +1 */
+.wish-note { margin: 2px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.wishes { display: grid; gap: 8px; margin-top: 14px; }
+.wish-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+.wish-name strong { font-size: 16px; font-weight: 600; }
+.wish-name small { margin-left: 8px; color: var(--muted); font-size: 13px; }
+.wish-n { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.wish-row .btn-join { min-width: 62px; text-align: center; }
+.wish-add { grid-template-columns: 1fr auto; margin-top: 8px; }
+.wish-add input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  font-size: 16px; /* keeps iOS from zooming on focus */
+  outline: none;
+}
+.wish-add:focus-within { border-color: var(--ink); }
+.wish-thanks { margin: 6px 0 0; font-size: 17px; font-weight: 600; }
+#notify-form .optional { margin-top: 14px; }
+.optional-note { margin: 6px 0 2px; font-size: 14px; line-height: 1.6; }
+.optional .field input[type="email"] { height: 46px; padding-top: 0; padding-bottom: 0; padding-left: 12px; }
+#notify-form .error { min-height: 0; }
+#notify-form .btn { margin-top: 16px; }
+#notify-form .btn.quiet { margin-top: 10px; }
 
 /* ---------- long unbroken text (a URL, a long word) must wrap, never widen the page ---------- */
 
