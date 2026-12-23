@@ -77,6 +77,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   letter-spacing: -.01em;
 }
 .brand-name b { color: var(--accent); font-weight: inherit; }
+/* for the EN button, when it comes back: wrap it and the city chip in .top-right */
+.top-right { display: flex; align-items: center; gap: 8px; }
 .campus {
   font-size: 12px;
   color: var(--muted);

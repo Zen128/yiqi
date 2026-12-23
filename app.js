@@ -13,10 +13,10 @@
   const FDP_SEATS = 4;
 
   const TYPES = {
-    meal:   { icon: '🍜', en: 'Meal',   zh: '吃饭', ph: '例如：食堂午饭，随便聊聊' },
-    coffee: { icon: '☕', en: 'Coffee', zh: '咖啡', ph: '例如：下午喝杯咖啡，没有固定话题' },
-    trip:   { icon: '🏔️', en: 'Trip',   zh: '出行', ph: '例如：周六去徒步，一起拼天票' },
-    other:  { icon: '✨', en: 'Other',  zh: '其他', ph: '例如：一起学习、包饺子、桌游、打球' },
+    meal:   { icon: '🍜', en: 'Meal',   zh: '吃饭', ph: '例如：食堂午饭，随便聊聊', phEn: 'e.g. lunch at the mensa, easy chat' },
+    coffee: { icon: '☕', en: 'Coffee', zh: '咖啡', ph: '例如：下午喝杯咖啡，没有固定话题', phEn: 'e.g. an afternoon coffee, no agenda' },
+    trip:   { icon: '🏔️', en: 'Trip',   zh: '出行', ph: '例如：周六去徒步，一起拼天票', phEn: 'e.g. a Saturday hike, sharing a day pass' },
+    other:  { icon: '✨', en: 'Other',  zh: '其他', ph: '例如：一起学习、包饺子、桌游、打球', phEn: 'e.g. studying together, dumplings, board games, sport' },
   };
   // Meal, coffee and trip stay small (2–4). "Other" is free in what it is and how many come; time and place are still needed.
   const CAP_MAX = 4, OTHER_MAX = 12, OTHER_START = 6;
@@ -26,6 +26,7 @@
     { key: 'coffee', type: 'coffee', icon: '☕', en: 'Coffee', zh: '咖啡', time: '16:00' },
   ];
   const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五'];
+  const WEEKDAYS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
   const DAY_INDEXES = [0, 1, 2, 3, 4]; // Monday … Friday
   const TABLE_MAX = 4;
   const DRAW_HOUR = 20; // on the Sunday before the week
@@ -56,8 +57,6 @@
   const MINUTES = ['00', '15', '30', '45'];
   const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
     'August', 'September', 'October', 'November', 'December'];
-  const GUEST_NOTE = '需要学校邮箱 · 下面的活动都可以加入';
-  const TROUBLE = '网络不太好，请再试一次。';
 
   // ---------- what this browser remembers ----------
 
@@ -77,6 +76,60 @@
   };
   const isRecord = v => !!v && typeof v === 'object' && !Array.isArray(v);
   const getList = key => { const v = store.get(key, []); return Array.isArray(v) ? v : []; };
+
+  // ---------- language ----------
+  // 'zh' is the site as designed: English titles with Chinese beside them, and Chinese text.
+  // 'en' puts English wherever there was Chinese. T picks one of two texts; B is for an
+  // "English 中文" pair, which in English is just the English.
+  // The English version is complete but switched off for now. To bring it back: set
+  // EN_READY to true and put the button back in index.html, before the city chip:
+  //   <div class="top-right"><button class="campus" id="lang-chip" data-action="lang">EN</button> …city chip… </div>
+  const EN_READY = false;
+  let lang = EN_READY && store.get('lang', 'zh') === 'en' ? 'en' : 'zh';
+  const T = (zh, en) => (lang === 'en' ? en : zh);
+  const B = (en, zh) => (lang === 'en' ? en : `${en} ${zh}`);
+  const guestNote = () => T('需要学校邮箱 · 下面的活动都可以加入', 'School email needed · you can join any activity below');
+  const trouble = () => T('网络不太好，请再试一次。', 'The connection is not great. Please try again.');
+  const dayName = k => T(WEEKDAYS[k], WEEKDAYS_EN[k]);
+  const people = n => T(`${n} 人`, `${n} ${n === 1 ? 'person' : 'people'}`);
+
+  // The server refuses in Chinese (sometimes with English after it). In English, say it in English.
+  const SERVER_EN = {
+    'Full 已满': 'Full',
+    '“仅同性”需要先选择性别。': '“Same gender only” needs your gender first.',
+    '你们已经约过了。': 'You two already have a plan.',
+    '你发起的活动太多了，先等等吧。': 'You have posted a lot of activities. Please wait a bit.',
+    '先 +1，再设成每周。': 'Tap +1 first, then make it weekly.',
+    '发得太快了，等一下。': 'Too fast. Wait a moment.',
+    '发起人请直接取消活动。': 'As the host, cancel the activity instead.',
+    '只有互选了才能邀请。': 'You can invite only once you have both picked each other.',
+    '只有参加的人可以发消息。': 'Only people in the activity can write here.',
+    '只有发起人可以取消。': 'Only the host can cancel.',
+    '性别选项不对。': 'That gender option is not valid.',
+    '最多 +1 五个城市。': 'Five cities at most.',
+    '现在不能选这个人。': 'You cannot pick this person now.',
+    '现在人有点多，请稍后再试。': 'Busy right now. Please try again later.',
+    '至少留一个校区': 'Keep at least one campus',
+    '至少留一天': 'Keep at least one day',
+    '请先点 +1。': 'Tap +1 first.',
+    '请刷新页面再试一次。': 'Please reload the page and try again.',
+    '请填写城市名（最多 30 个字）。': 'Please enter a city name (30 characters at most).',
+    '请填写有效的邮箱。': 'Please enter a valid email.',
+    '请选时间': 'Pick a day',
+    '这一局是组好的，不能直接加入。': 'This group was formed by Weekly and cannot be joined.',
+    '这个城市已经开放了。': 'This city is already open.',
+    '这个活动已经不在了。': 'This activity is gone.',
+    '这个聊天里的图片已经够多了。': 'This chat already has enough pictures.',
+    '这张图片发不了，换一张试试。': 'This picture cannot be sent. Try another.',
+    '院系太长了。': 'That department name is too long.',
+    '需要学校邮箱 · 下面的活动都可以加入': 'School email needed · you can join any activity below',
+  };
+  function serverSays(message) {
+    if (lang !== 'en' || !message) return message;
+    if (SERVER_EN[message]) return SERVER_EN[message];
+    const m = /[\u4e00-\u9fff][^A-Za-z]*([A-Z][\x20-\x7e]+)$/.exec(message); // "中文。English."
+    return m ? m[1] : message;
+  }
 
   let session = store.get('session', null); // { access_token, refresh_token, expires_at }
   if (!isRecord(session) || typeof session.refresh_token !== 'string') session = null;
@@ -153,9 +206,10 @@
 
   function fmtDay(d) {
     const diff = dayDiff(d);
-    if (diff === 0) return 'Today 今天';
-    if (diff === 1) return 'Tomorrow 明天';
-    if (diff === -1) return 'Yesterday 昨天';
+    if (diff === 0) return B('Today', '今天');
+    if (diff === 1) return B('Tomorrow', '明天');
+    if (diff === -1) return B('Yesterday', '昨天');
+    if (lang === 'en') return `${EN_DAYS[d.getDay()]} ${d.getDate()} ${EN_MONTHS[d.getMonth()].slice(0, 3)}`;
     return `${EN_DAYS[d.getDay()]} 周${ZH_DAYS[d.getDay()]} ${d.getMonth() + 1}月${d.getDate()}日`;
   }
 
@@ -224,7 +278,7 @@
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
     if (!r.ok) {
-      const error = new Error((data && data.message) || TROUBLE);
+      const error = new Error(serverSays(data && data.message) || trouble());
       error.status = r.status;
       error.server = !!(data && data.code === 'P0001' && data.message); // refused, in words meant for people
       throw error;
@@ -251,7 +305,7 @@
     if (fresh.length) {
       for (const a of fresh) announced.add(a.id);
       store.set('tables', [...announced].slice(-40));
-      toast('组局成功');
+      toast(T('组局成功', 'You have a group!'));
     }
   }
 
@@ -280,7 +334,7 @@
     try {
       await work();
     } catch (error) {
-      toast(error.server ? error.message : TROUBLE);
+      toast(error.server ? error.message : trouble());
       await sync();
     } finally {
       busy = false;
@@ -306,10 +360,14 @@
   const isGuest = () => !!(me && !me.uni);
 
   // What stands next to a name: the university behind a verified email, or 校外用户.
-  const badgeOf = p => p.uni || '校外用户';
+  const badgeOf = p => p.uni || T('校外用户', 'Guest');
+
+  // What Weekly wrote into a group (its title and meeting point) is Chinese on the server.
+  const titleOf = a => (lang !== 'en' ? a.title : a.title === '午饭局' ? 'Weekly lunch' : a.title === '咖啡局' ? 'Weekly coffee' : a.title);
+  const placeOf = a => (lang === 'en' && a.matched ? String(a.place).replace(' 入口', ' entrance').replace(' 公交站', ' bus stop') : a.place);
 
   function verifiedHTML(p) {
-    return p.uni ? `<span class="verified">${esc(p.uni)}</span>` : '<span class="verified guest">校外用户</span>';
+    return p.uni ? `<span class="verified">${esc(p.uni)}</span>` : `<span class="verified guest">${T('校外用户', 'Guest')}</span>`;
   }
 
   // ---------- "Count me in" ----------
@@ -344,7 +402,7 @@
   // What still has to be ticked before +1 works for this slot ('' = nothing).
   function missingFor(key) {
     const noCampus = !shownAreas().length, noDay = !(picks[key] || []).length;
-    return noCampus && noDay ? '请选校区和时间' : noCampus ? '请选校区' : noDay ? '请选时间' : '';
+    return noCampus && noDay ? T('请选校区和时间', 'Pick a campus and a day') : noCampus ? T('请选校区', 'Pick a campus') : noDay ? T('请选时间', 'Pick a day') : '';
   }
 
   // ---------- "Meet again" ----------
@@ -370,8 +428,8 @@
     act(async () => {
       const result = await rpc('pick', { p_activity: id, p_who: who });
       await sync();
-      if (result === 'mutual') toast(`你和 ${person.name} 都想再约一次 🎉`);
-      else if (result === 'sent') toast('已记下 · 互选了才会通知');
+      if (result === 'mutual') toast(T(`你和 ${person.name} 都想再约一次 🎉`, `You and ${person.name} both want to meet again 🎉`));
+      else if (result === 'sent') toast(T('已记下 · 互选了才会通知', 'Noted · they only hear if they pick you too'));
     });
   }
 
@@ -387,24 +445,24 @@
     const rows = m.people.map(p => {
       const at = `data-id="${esc(m.id)}" data-key="${esc(p.id)}"`;
       let control;
-      if (p.pick === 'invited') control = '<span class="btn-join in">已约 ✓</span>';
-      else if (p.pick === 'mutual') control = `<button class="btn-join invite" data-action="invite" ${at}>邀请</button>`;
-      else if (p.pick === 'sent') control = `<button class="btn-join in" aria-pressed="true" data-action="again" ${at}>已选 ✓</button>`;
-      else control = `<button class="btn-join" aria-pressed="false" data-action="again" ${at}>再约</button>`;
+      if (p.pick === 'invited') control = `<span class="btn-join in">${T('已约 ✓', 'Planned ✓')}</span>`;
+      else if (p.pick === 'mutual') control = `<button class="btn-join invite" data-action="invite" ${at}>${T('邀请', 'Invite')}</button>`;
+      else if (p.pick === 'sent') control = `<button class="btn-join in" aria-pressed="true" data-action="again" ${at}>${T('已选 ✓', 'Picked ✓')}</button>`;
+      else control = `<button class="btn-join" aria-pressed="false" data-action="again" ${at}>${T('再约', 'Again')}</button>`;
       return `
         <div class="again-row">
           <span class="avatar sm">${esc(initial(p.name))}</span>
           <span class="again-name">${esc(p.name)}${verifiedHTML(p)}
-            ${p.pick === 'mutual' ? '<small>你们都想再约一次</small>' : ''}</span>
+            ${p.pick === 'mutual' ? `<small>${T('你们都想再约一次', 'You both want to meet again')}</small>` : ''}</span>
           ${control}
         </div>`;
     }).join('');
     return `
       <article class="card met${done ? ' folded' : ''}">
         <div class="card-top">${tagHTML(m)}<span class="time">${fmtDay(d)}</span></div>
-        <h3>${esc(m.title)}</h3>
+        <h3>${esc(titleOf(m))}</h3>
         ${done ? '' : rows}
-        <button class="link met-hide" aria-expanded="${!done}" data-action="met-hide" data-id="${esc(m.id)}">${done ? `展开 · ${m.people.length} 人` : '收起'}</button>
+        <button class="link met-hide" aria-expanded="${!done}" data-action="met-hide" data-id="${esc(m.id)}">${done ? T(`展开 · ${m.people.length} 人`, `Show · ${people(m.people.length)}`) : T('收起', 'Hide')}</button>
       </article>`;
   }
 
@@ -412,7 +470,8 @@
     const cards = openMet();
     if (!cards.length) return '';
     return `<h2 class="group-title" id="again">Meet again</h2>
-            <p class="again-note">上次没聊完，或者想多认识对方一点，要不要再约一次？<br>悄悄选，只有对方也选了你，你们才会互相知道。</p>
+            <p class="again-note">${T('上次没聊完，或者想多认识对方一点，要不要再约一次？<br>悄悄选，只有对方也选了你，你们才会互相知道。',
+              'Not done talking, or curious to know someone better? Meet again.<br>Pick quietly: they only find out if they pick you too.')}</p>
             <div class="list">${cards.map(metCardHTML).join('')}</div>`;
   }
 
@@ -420,14 +479,16 @@
 
   function tagHTML(a) {
     const t = TYPES[a.type] || TYPES.meal;
-    return `<span class="tag tag-${esc(a.type)}">${t.icon} ${t.en} ${t.zh}</span>` +
+    return `<span class="tag tag-${esc(a.type)}">${t.icon} ${B(t.en, t.zh)}</span>` +
       (a.fdp ? '<span class="tag tag-fdp">Friends Day Pass</span>' : '');
   }
 
-  const mmdd = d => `${d.getMonth() + 1}月${d.getDate()}日`;
-  const weekRange = monday => {   // 2月10日–14日, or 12月28日–1月1日 across a month's end
+  const mmdd = d => T(`${d.getMonth() + 1}月${d.getDate()}日`, `${d.getDate()} ${EN_MONTHS[d.getMonth()].slice(0, 3)}`);
+  const weekRange = monday => {   // 2月10日–14日, or 12月28日–1月1日 across a month's end (10–14 Feb, 28 Dec – 1 Jan)
     const friday = addDays(monday, 4);
-    return `${mmdd(monday)}–${friday.getMonth() === monday.getMonth() ? `${friday.getDate()}日` : mmdd(friday)}`;
+    const same = friday.getMonth() === monday.getMonth();
+    if (lang === 'en') return same ? `${monday.getDate()}–${mmdd(friday)}` : `${mmdd(monday)} – ${mmdd(friday)}`;
+    return `${mmdd(monday)}–${same ? `${friday.getDate()}日` : mmdd(friday)}`;
   };
 
   // One row of "Count me in". `mine` is my sign-up shown in this row, if any; on the plaza a
@@ -445,34 +506,34 @@
 
     let status, button;
     if (drawing) {
-      status = '正在组局…';
-      button = '<span class="btn-join in">已加入 ✓</span>';
+      status = T('正在组局…', 'Forming groups…');
+      button = `<span class="btn-join in">${T('已加入 ✓', 'Joined ✓')}</span>`;
     } else {
-      status = `${count} 人想约`; // when the tables are set is said once, in the card's head
+      status = T(`${count} 人想约`, `${count} signed up`); // when the tables are set is said once, in the card's head
       button = mine
-        ? '<span class="btn-join in">已加入 ✓</span>' // leaving has a button of its own, below
+        ? `<span class="btn-join in">${T('已加入 ✓', 'Joined ✓')}</span>` // leaving has a button of its own, below
         : isGuest()
-          ? '<button class="btn-join locked" data-action="students-only">仅限校内</button>'
+          ? `<button class="btn-join locked" data-action="students-only">${T('仅限校内', 'Students only')}</button>`
           // grey until a campus and a day are ticked
           : `<button class="btn-join plus-one${missingFor(slot.key) ? ' off' : ''}" data-action="pool-in" ${at} aria-label="+1 算我一个">+1</button>`;
     }
     const acts = drawing ? '' : [
-      mine || every ? `<button class="repeat${every ? ' on' : ''}" aria-pressed="${!!every}" data-action="repeat" ${at}>每周都 +1${every ? ' ✓' : ''}</button>` : '',
-      mine ? `<button class="repeat quit" data-action="pool-out" ${at}>取消报名</button>` : '',
+      mine || every ? `<button class="repeat${every ? ' on' : ''}" aria-pressed="${!!every}" data-action="repeat" ${at}>${T('每周都 +1', 'Every week +1')}${every ? ' ✓' : ''}</button>` : '',
+      mine ? `<button class="repeat quit" data-action="pool-out" ${at}>${T('取消报名', 'Withdraw')}</button>` : '',
     ].join('');
     const ticked = mine ? mine.days : picks[slot.key];
     const days = isGuest() || drawing ? '' : `
         <div class="pool-days" aria-label="Days 哪几天可以">
-          ${WEEKDAYS.map((label, k) => {
+          ${WEEKDAYS.map((_, k) => {
             const on = ticked.includes(k);
-            return `<button class="chip sm day${on ? ' on' : ''}" aria-pressed="${on}" data-action="day" data-key="${slot.key}" data-day="${k}">${label}</button>`;
+            return `<button class="chip sm day${on ? ' on' : ''}" aria-pressed="${on}" data-action="day" data-key="${slot.key}" data-day="${k}">${dayName(k)}</button>`;
           }).join('')}
         </div>`;
     return `
       <div class="pool-row">
         <span class="pool-icon">${slot.icon}</span>
         <div class="pool-info">
-          <strong>${slot.en} <small${showArea ? '' : ' class="nb"'}>${slot.zh} · ${showArea ? `${weekRange(monday)} · ${areaLabels(where)}` : slot.time}</small></strong>
+          <strong>${slot.en} <small${showArea ? '' : ' class="nb"'}>${T(`${slot.zh} · `, '')}${showArea ? `${weekRange(monday)} · ${areaLabels(where)}` : slot.time}</small></strong>
           <span>${status}</span>
         </div>
         ${button}${acts ? `<div class="pool-acts">${acts}</div>` : ''}${days}
@@ -487,13 +548,14 @@
     return `
       <section class="pool main">
         <div class="pool-head">
-          <strong>Weekly <small>每周组局 · ${dayDiff(monday) <= 7 ? '下周 ' : ''}${weekRange(monday)}</small></strong>
-          ${Array.isArray(S.paused) && S.paused.length ? `<p class="pool-pause">${S.paused.map(w => weekRange(localDay(w))).join('、')} 假期暂停</p>` : ''}
+          <strong>Weekly <small>${T('每周组局 · ', '')}${dayDiff(monday) <= 7 ? T('下周 ', 'next week · ') : ''}${weekRange(monday)}</small></strong>
+          ${Array.isArray(S.paused) && S.paused.length ? `<p class="pool-pause">${T(`${S.paused.map(w => weekRange(localDay(w))).join('、')} 假期暂停`,
+            `Holiday break: ${S.paused.map(w => weekRange(localDay(w))).join(', ')}`)}</p>` : ''}
           <ul>
-            <li>选好校区和时间（多选更好组局），再点 <b class="plus-key">+1</b></li>
-            <li>周日 ${pad(DRAW_HOUR)}:00 组局（2–${TABLE_MAX} 人），邮件通知</li>
-            <li>午饭和咖啡每周各只会分到一组</li>
-            <li>仅限学校邮箱认证的用户</li>
+            <li>${T('选好校区和时间（多选更好组局），再点', 'Pick campuses &amp; days (more is better), tap')} <b class="plus-key">+1</b></li>
+            <li>${T(`周日 ${pad(DRAW_HOUR)}:00 组局（2–${TABLE_MAX} 人），邮件通知`, `Groups of 2–${TABLE_MAX} form on Sunday ${pad(DRAW_HOUR)}:00, by email`)}</li>
+            <li>${T('午饭和咖啡每周各只会分到一组', 'At most one lunch, one coffee group a week')}</li>
+            <li>${T('仅限学校邮箱认证的用户', 'For school-email verified users only')}</li>
           </ul>
         </div>
         <div class="pool-areas" aria-label="Campus 校区">
@@ -532,9 +594,9 @@
   const freeFor = a => a.cap - a.members.length - (a.pending && !a.invitedMe ? 1 : 0);
 
   function joinButtonHTML(a) {
-    if (a.mine) return '<span class="btn-join in">Host 发起人</span>';
-    if (a.in) return '<span class="btn-join in">已加入</span>';
-    if (freeFor(a) <= 0) return '<span class="btn-join full">Full 已满</span>';
+    if (a.mine) return `<span class="btn-join in">${B('Host', '发起人')}</span>`;
+    if (a.in) return `<span class="btn-join in">${T('已加入', 'Joined')}</span>`;
+    if (freeFor(a) <= 0) return `<span class="btn-join full">${B('Full', '已满')}</span>`;
     return `<button class="btn-join plus-one" data-action="join" data-id="${esc(a.id)}" aria-label="+1 加入">+1</button>`;
   }
 
@@ -545,10 +607,10 @@
     return `
       <article class="card" tabindex="0" data-action="open" data-id="${esc(a.id)}">
         <div class="card-top">${tagHTML(a)}<span class="time">${time}</span></div>
-        <h3>${esc(a.title)}</h3>
-        <p class="meta">📍 ${esc(a.place)}</p>
+        <h3>${esc(titleOf(a))}</h3>
+        <p class="meta">📍 ${esc(placeOf(a))}</p>
         <div class="card-bottom">
-          <span class="host">${host ? esc(host.name) + verifiedHTML(host) : 'No host 没有发起人'}</span>
+          <span class="host">${host ? esc(host.name) + verifiedHTML(host) : B('No host', '没有发起人')}</span>
           ${seatsHTML(a)}
           ${joinButtonHTML(a)}
         </div>
@@ -562,21 +624,21 @@
       ['Tomorrow', '明天', items.filter(a => dayDiff(new Date(a.when)) === 1), false],
       ['Coming up', '接下来', items.filter(a => dayDiff(new Date(a.when)) >= 2), true],
     ];
-    const chips = [['all', 'All 全部'], ...Object.entries(TYPES)
-      .map(([k, t]) => [k, `${t.icon} ${t.en} ${t.zh}`])];
+    const chips = [['all', B('All', '全部')], ...Object.entries(TYPES)
+      .map(([k, t]) => [k, `${t.icon} ${B(t.en, t.zh)}`])];
 
     let html = `
       <section class="hero">
         <h1 style="--fit: ${CITIES[city].fit}">${CITIES[city].headline}</h1>
-        <p>反正都得吃饭，要不要一起？</p>
+        <p>${T('反正都得吃饭，要不要一起？', 'Everyone has to eat anyway. Why not together?')}</p>
       </section>
       ${poolHTML()}
       <div class="section-head">
         <div class="section-top">
-          <h2>Activities <small>大家发起的活动</small></h2>
-          <button class="chip sm create" data-action="create">发起活动</button>
+          <h2>Activities <small>${T('大家发起的活动', 'posted by anyone')}</small></h2>
+          <button class="chip sm create" data-action="create">${T('发起活动', 'Post one')}</button>
         </div>
-        <p>不想等到下周？直接加入，或者自己发起一个。</p>
+        <p>${T('不想等到下周？直接加入，或者自己发起一个。', 'Rather not wait till next week? Join one, or post your own.')}</p>
       </div>
       <div class="filters" role="tablist">
         ${chips.map(([k, label]) =>
@@ -586,29 +648,29 @@
 
     for (const [en, zh, list, showDay] of groups) {
       if (!list.length) continue;
-      html += `<h2 class="group-title">${en} <small>${zh} · ${list.length}</small></h2>
+      html += `<h2 class="group-title">${en} <small>${T(`${zh} · `, '')}${list.length}</small></h2>
                <div class="list">${list.map(a => cardHTML(a, showDay)).join('')}</div>`;
     }
 
     if (!loaded) {
       html += offline
-        ? `<p class="empty"><b>Can't connect.</b>连不上服务器，稍后再试。</p>
-           <div class="list"><button class="btn quiet" data-action="retry">Retry 重试</button></div>`
-        : '<p class="empty"><b>Loading…</b>正在加载。</p>';
+        ? `<p class="empty"><b>Can't connect.</b>${T('连不上服务器，稍后再试。', 'Please try again in a moment.')}</p>
+           <div class="list"><button class="btn quiet" data-action="retry">${B('Retry', '重试')}</button></div>`
+        : `<p class="empty"><b>Loading…</b>${T('正在加载。', '')}</p>`;
     } else if (items.length) {
-      html += '<p class="end-note"><b>That\'s everything.</b>就这些了，一起见面吧～</p>';
+      html += `<p class="end-note"><b>That's everything.</b>${T('就这些了，一起见面吧～', 'See you out there.')}</p>`;
     } else {
-      html += '<p class="empty"><b>Nothing here yet.</b>还没有人发起，不如你来开个头？</p>';
+      html += `<p class="empty"><b>Nothing here yet.</b>${T('还没有人发起，不如你来开个头？', 'Why not post the first one?')}</p>`;
     }
-    html += '<p class="foot"><a href="privacy.html">Privacy 隐私</a> · <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a></p>';
+    html += `<p class="foot"><a href="privacy.html">${B('Privacy', '隐私')}</a> · <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a></p>`;
     return html;
   }
 
   function renderMine() {
     if (!me) {
       return `
-        <p class="empty"><b>Hello there.</b>加入或发起一个活动后，它们会出现在这里。</p>
-        <div class="list"><button class="btn" data-action="signup">Sign in 登录 / 注册</button></div>`;
+        <p class="empty"><b>Hello there.</b>${T('加入或发起一个活动后，它们会出现在这里。', 'Activities you join or post will show up here.')}</p>
+        <div class="list"><button class="btn" data-action="signup">${T('Sign in 登录 / 注册', 'Sign in / Sign up')}</button></div>`;
     }
     const all = allActivities();
     const mine = all.filter(isIn);
@@ -622,46 +684,47 @@
           <strong>${esc(me.name)}${verifiedHTML(me)}</strong>
           <span>${esc(me.dept || me.email)}</span>
         </div>
-        <button class="link" data-action="signout">Sign out 退出</button>
+        <button class="link" data-action="signout">${B('Sign out', '退出')}</button>
       </div>`;
     if (invites.length) {
-      html += `<h2 class="group-title">Invitations <small>邀请你的</small></h2>
+      html += `<h2 class="group-title">Invitations <small>${T('邀请你的', '')}</small></h2>
                <div class="list">${invites.map(a => cardHTML(a, true)).join('')}</div>`;
     }
     if (S.signups.length) {
-      html += `<h2 class="group-title">Waiting <small>等待组局</small></h2>
+      html += `<h2 class="group-title">Waiting <small>${T('等待组局', 'for a group')}</small></h2>
                <section class="pool">${waitingHTML()}</section>`;
     }
     if (hosting.length) {
-      html += `<h2 class="group-title">Hosting <small>我发起的</small></h2>
+      html += `<h2 class="group-title">Hosting <small>${T('我发起的', '')}</small></h2>
                <div class="list">${hosting.map(a => cardHTML(a, true)).join('')}</div>`;
     }
     if (going.length) {
-      html += `<h2 class="group-title">Joined <small>我加入的</small></h2>
+      html += `<h2 class="group-title">Joined <small>${T('我加入的', '')}</small></h2>
                <div class="list">${going.map(a => cardHTML(a, true)).join('')}</div>`;
     }
     if (!mine.length && !S.signups.length && !invites.length) {
-      html += `<p class="empty"><b>No plans yet.</b>还没有安排，去广场看看？</p>
-               <div class="list"><button class="btn quiet" data-action="nav" data-view="plaza">Plaza 去广场</button></div>`;
+      html += `<p class="empty"><b>No plans yet.</b>${T('还没有安排，去广场看看？', 'Have a look at the plaza?')}</p>
+               <div class="list"><button class="btn quiet" data-action="nav" data-view="plaza">${T('Plaza 去广场', 'To the plaza')}</button></div>`;
     }
     html += againHTML();
     html += prefsHTML();
-    html += '<p class="foot"><button class="link" data-action="delete-account">Delete account 注销账号</button></p>';
+    html += `<p class="foot"><button class="link" data-action="delete-account">${B('Delete account', '注销账号')}</button></p>`;
     return html;
   }
 
   // Weekly preferences: both optional, both kept without exception when groups are made.
-  const PREFS = [['min3', '至少三人'], ['same', '仅同性']];
+  const PREFS = [['min3', '至少三人', 'At least three'], ['same', '仅同性', 'Same gender only']];
   function prefsHTML() {
     if (!me.uni) return ''; // Weekly is for school addresses
     return `
-      <h2 class="group-title">Preferences <small>组局偏好（选填）</small></h2>
+      <h2 class="group-title">Preferences <small>${T('组局偏好（选填）', 'optional')}</small></h2>
       <section class="prefs">
-        <div class="prefs-row">${PREFS.map(([key, label]) => {
+        <div class="prefs-row">${PREFS.map(([key, zh, en]) => {
           const on = !!me[key];
-          return `<button class="repeat${on ? ' on' : ''}" aria-pressed="${on}" data-action="pref" data-key="${key}">${label}${on ? ' ✓' : ''}</button>`;
+          return `<button class="repeat${on ? ' on' : ''}" aria-pressed="${on}" data-action="pref" data-key="${key}">${T(zh, en)}${on ? ' ✓' : ''}</button>`;
         }).join('')}</div>
-        <p class="prefs-note">仅用于 Weekly，别人看不到。设置偏好后，组局成功的机会可能会变小。</p>
+        <p class="prefs-note">${T('仅用于 Weekly，别人看不到。设置偏好后，组局成功的机会可能会变小。',
+          'Used for Weekly only; nobody else sees them. With a preference set, a group may be harder to form.')}</p>
       </section>`;
   }
 
@@ -693,6 +756,11 @@
     const news = openMet().some(m => !seen.has(m.id)) || allActivities().some(a => a.invitedMe && !a.in);
     $('.tab[data-view="mine"]').classList.toggle('news', news);
     $('#city-chip').textContent = `${CITIES[city].label} ▾`;
+    if ($('#lang-chip')) $('#lang-chip').textContent = T('EN', '中文');
+    document.documentElement.lang = T('zh-Hans', 'en');
+    document.title = T('YiQi · 要不要一起', 'YiQi · Why not together');
+    $('.tab[data-view="plaza"] span:last-child').textContent = B('Plaza', '广场');
+    $('.tab[data-view="mine"] span:last-child').textContent = B('Mine', '我的');
     // The filter row scrolls sideways on a phone: keep the chosen chip in view.
     const chosen = $('.filters .chip.on');
     if (chosen) {
@@ -742,7 +810,7 @@
       ${text ? `<p class="sheet-sub">${text}</p>` : ''}
       <div class="ask">
         <button class="btn" data-action="ask-yes">${yesLabel}</button>
-        <button class="btn quiet" data-action="ask-no">Back 返回</button>
+        <button class="btn quiet" data-action="ask-no">${B('Back', '返回')}</button>
       </div>`);
   }
   function answer(yes) {
@@ -764,9 +832,9 @@
     const inIt = isIn(a);
 
     let action;
-    if (a.mine) action = `<button class="link sheet-link" data-action="cancel" data-id="${esc(a.id)}">Cancel activity 取消活动</button>`;
-    else if (inIt) action = `<button class="link sheet-link" data-action="leave" data-id="${esc(a.id)}">${a.matched ? "Can't make it 取消参加" : 'Leave 退出活动'}</button>`;
-    else if (free <= 0) action = '<button class="btn" disabled>Full 已满</button>';
+    if (a.mine) action = `<button class="link sheet-link" data-action="cancel" data-id="${esc(a.id)}">${B('Cancel activity', '取消活动')}</button>`;
+    else if (inIt) action = `<button class="link sheet-link" data-action="leave" data-id="${esc(a.id)}">${a.matched ? B("Can't make it", '取消参加') : B('Leave', '退出活动')}</button>`;
+    else if (free <= 0) action = `<button class="btn" disabled>${B('Full', '已满')}</button>`;
     else action = `<button class="btn plus-one" data-action="join" data-id="${esc(a.id)}" aria-label="+1 加入">+1</button>`;
 
     const who = (p, role) => `
@@ -774,27 +842,28 @@
           <span class="avatar sm">${esc(initial(p.name))}</span>${esc(p.name)}
           <small>${[badgeOf(p), role].filter(Boolean).join(' · ')}</small>
         </span>`;
-    const peopleHTML = a.members.map(p => who(p, p.me ? '你' : p.host ? '发起人' : '')).join('') +
-      (a.pending ? who(a.pending, a.pending.me ? '邀请了你' : '已邀请') : '') +
+    const peopleHTML = a.members.map(p => who(p, p.me ? T('你', 'you') : p.host ? T('发起人', 'host') : '')).join('') +
+      (a.pending ? who(a.pending, a.pending.me ? T('邀请了你', 'invited you') : T('已邀请', 'invited')) : '') +
       (a.cap <= CAP_MAX
         ? Array.from({ length: Math.max(a.cap - taken(a), 0) }, () =>
-          '<span class="who open"><span class="avatar sm ghost"></span><small>空位</small></span>').join('')
-        : a.cap > taken(a) ? `<span class="who open"><span class="avatar sm ghost"></span><small>空位 × ${a.cap - taken(a)}</small></span>` : '');
+          `<span class="who open"><span class="avatar sm ghost"></span><small>${T('空位', 'open')}</small></span>`).join('')
+        : a.cap > taken(a) ? `<span class="who open"><span class="avatar sm ghost"></span><small>${T('空位', 'open')} × ${a.cap - taken(a)}</small></span>` : '');
 
     openSheet(`
       <div class="sheet-head"><div class="card-top">${tagHTML(a)}</div>${closeButton}</div>
-      <h2>${esc(a.title)}</h2>
-      <p class="sheet-when">${fmtDay(d)} · ${fmtTime(d)} · ${esc(a.place)}</p>
+      <h2>${esc(titleOf(a))}</h2>
+      <p class="sheet-when">${fmtDay(d)} · ${fmtTime(d)} · ${esc(placeOf(a))}</p>
       ${a.note ? `<div class="note">${esc(a.note)}</div>` : ''}
       ${a.matched && me ? `<div class="box box-mail">
-          <strong>Email 邮件通知和提醒</strong>
-          组局结果已发到 ${esc(me.email)}，见面前一小时再提醒一次。
+          <strong>${T('Email 邮件通知和提醒', 'Email')}</strong>
+          ${T(`组局结果已发到 ${esc(me.email)}，见面前一小时再提醒一次。`, `The result was sent to ${esc(me.email)}. A reminder follows an hour before.`)}
         </div>` : ''}
       ${a.fdp ? `<div class="box box-fdp">
           <strong>Friends Day Pass · CHF ${FDP_PRICE}</strong>
-          一张票最多 ${FDP_SEATS} 人同行，坐满每人约 CHF ${FDP_PRICE / FDP_SEATS}。限 25 岁以下，具体规则以 SBB 官网为准。
+          ${T(`一张票最多 ${FDP_SEATS} 人同行，坐满每人约 CHF ${FDP_PRICE / FDP_SEATS}。限 25 岁以下，具体规则以 SBB 官网为准。`,
+            `One pass covers up to ${FDP_SEATS} people travelling together, about CHF ${FDP_PRICE / FDP_SEATS} each when full. Under 25 only; see sbb.ch for the rules.`)}
         </div>` : ''}
-      <p class="section-label">Who's going 谁会来 · ${taken(a)}/${a.cap}</p>
+      <p class="section-label">${B("Who's going", '谁会来')} · ${taken(a)}/${a.cap}</p>
       <div class="people">${peopleHTML}</div>
       ${inIt ? chatHTML(a) : ''}
       ${action}`);
@@ -807,7 +876,7 @@
   function chatBodyHTML(id) {
     const messages = threads[id];
     if (!messages) return '<p class="chat-empty">…</p>';
-    if (!messages.length) return '<p class="chat-empty">还没有人说话。</p>';
+    if (!messages.length) return `<p class="chat-empty">${T('还没有人说话。', 'No messages yet.')}</p>`;
     return messages.map(m => {
       const pic = m.img ? `<img data-action="pic" data-pic="${Number(m.id)}" alt="Photo 图片"${pics[m.id] ? ` src="${pics[m.id]}"` : ''}>` : '';
       return `
@@ -868,7 +937,7 @@
     act(async () => {
       let data = null;
       try { data = await shrink(file); } catch { /* not a picture this browser can read */ }
-      if (!data) return toast('这张图片发不了，换一张试试。');
+      if (!data) return toast(T('这张图片发不了，换一张试试。', 'This picture cannot be sent. Try another.'));
       await rpc('say', { p_id: id, p_image: data });
       await loadThread(id, true);
     });
@@ -894,15 +963,15 @@
 
   function chatHTML(a) {
     return `
-      <p class="section-label">Chat 临时聊天 · 活动结束后消失</p>
+      <p class="section-label">${T('Chat 临时聊天 · 活动结束后消失', 'Chat · disappears after the activity')}</p>
       <div class="chat" id="chat">${chatBodyHTML(a.id)}</div>
       <form class="chat-form" id="chat-form" data-id="${esc(a.id)}">
         <label class="chat-pic" aria-label="Photo 发图片">
           <input type="file" name="pic" accept="image/*" hidden>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.6"/><path d="M21 15l-4.5-4.5L8 19"/></svg>
         </label>
-        <input type="text" name="text" maxlength="200" placeholder="说一声，比如“我到了”" autocomplete="off" aria-label="Message 消息">
-        <button class="btn-join" type="submit">Send 发送</button>
+        <input type="text" name="text" maxlength="200" placeholder="${T('说一声，比如“我到了”', 'Say something, e.g. “I am here”')}" autocomplete="off" aria-label="Message 消息">
+        <button class="btn-join" type="submit">${B('Send', '发送')}</button>
       </form>`;
   }
 
@@ -934,7 +1003,7 @@
 
   function openCity() {
     openSheet(`
-      <div class="sheet-head"><h2>City 城市</h2>${closeButton}</div>
+      <div class="sheet-head"><h2>${B('City', '城市')}</h2>${closeButton}</div>
       <div class="cities">
         ${Object.entries(CITIES).map(([k, c]) => `
           <button class="city-row${k === city ? ' on' : ''}" data-action="set-city" data-city="${k}">
@@ -942,7 +1011,7 @@
             <span class="city-check">${k === city ? '✓' : ''}</span>
           </button>`).join('')}
         <button class="city-row" data-action="wishes">
-          <span><strong>其他城市</strong><small>让 YiQi 来到你的城市</small></span>
+          <span><strong>${T('其他城市', 'Other cities')}</strong><small>${T('让 YiQi 来到你的城市', 'Bring YiQi to your city')}</small></span>
           <span class="city-next">›</span>
         </button>
       </div>`);
@@ -967,18 +1036,18 @@
   function wishesHTML() {
     const rows = wishes === null ? '' : wishes.map(w => `
         <div class="wish-row">
-          <span class="wish-name"><strong>${esc(w.label)}</strong>${w.zh ? `<small>${esc(w.zh)}</small>` : ''}</span>
-          <span class="wish-n">${w.told ? '<span title="开放时通知">✉︎</span> ' : ''}${w.n ? `${w.n} 人` : ''}</span>
+          <span class="wish-name"><strong>${esc(w.label)}</strong>${w.zh && lang !== 'en' ? `<small>${esc(w.zh)}</small>` : ''}</span>
+          <span class="wish-n">${w.told ? `<span title="${T('开放时通知', 'You will be told when it opens')}">✉︎</span> ` : ''}${w.n ? people(w.n) : ''}</span>
           ${w.mine
-            ? `<button class="btn-join in" data-action="wish" data-city="${esc(w.key)}" data-label="${esc(w.label)}" data-on="0" aria-label="取消 +1">已 +1 ✓</button>`
+            ? `<button class="btn-join in" data-action="wish" data-city="${esc(w.key)}" data-label="${esc(w.label)}" data-on="0" aria-label="取消 +1">${T('已 +1 ✓', '+1 ✓')}</button>`
             : `<button class="btn-join plus-one" data-action="wish" data-city="${esc(w.key)}" data-label="${esc(w.label)}" data-on="1" aria-label="+1">+1</button>`}
         </div>`).join('');
     return `
-      <div class="sheet-head"><h2>Other cities 其他城市</h2>${closeButton}</div>
-      <p class="wish-note">想让 YiQi 也来你的城市？点 +1 就好，不用注册。人数够了就开放。</p>
+      <div class="sheet-head"><h2>${B('Other cities', '其他城市')}</h2>${closeButton}</div>
+      <p class="wish-note">${T('想让 YiQi 也来你的城市？点 +1 就好，不用注册。人数够了就开放。', 'Want YiQi in your city too? Just tap +1, no sign-up needed. We open a city once enough people ask.')}</p>
       <div class="wishes">${rows}</div>
       <form id="wish-form" class="wish-row wish-add">
-        <input type="text" name="city" maxlength="30" placeholder="其他城市，例如 Delft" aria-label="City 城市" autocomplete="off" required>
+        <input type="text" name="city" maxlength="30" placeholder="${T('其他城市，例如 Delft', 'Another city, e.g. Delft')}" aria-label="City 城市" autocomplete="off" required>
         <button class="btn-join plus-one" type="submit" aria-label="+1">+1</button>
       </form>`;
   }
@@ -997,7 +1066,7 @@
     openSheet(wishesHTML());
     rpc('wanted', { p_device: deviceId() })
       .then(list => { wishes = Array.isArray(list) ? list : []; drawWishes(); })
-      .catch(() => { if (wishes === null) toast(TROUBLE); });
+      .catch(() => { if (wishes === null) toast(trouble()); });
   }
 
   function wish(name, on, label, form) {
@@ -1006,7 +1075,7 @@
       const list = await rpc('want_city', { p_city: name, p_device: deviceId(), p_on: on });
       wishes = Array.isArray(list) ? list : [];
       if (form && form.isConnected) form.reset();
-      toast(on ? `已 +1：${label}` : `已取消：${label}`);
+      toast(on ? T(`已 +1：${label}`, `+1: ${label}`) : T(`已取消：${label}`, `Taken back: ${label}`));
       const fresh = on && wishes.find(w => w.mine && !before.has(w.key));
       // counted already; now thank them and ask, once, whether to write when the city opens
       if (fresh && !fresh.told && sheet.querySelector('.wishes')) openNotify(fresh);
@@ -1017,34 +1086,45 @@
   // Optional, after a +1: an email to hear once when that city opens.
   function openNotify(w) {
     openSheet(`
-      <div class="sheet-head"><h2>期待在你的城市也能一起！</h2>${closeButton}</div>
-      <p class="wish-note">${esc(w.label)} 开放时，想收到一封邮件吗？留下邮箱就好。</p>
+      <div class="sheet-head"><h2>${T('期待在你的城市也能一起！', 'Hope to see you in your city!')}</h2>${closeButton}</div>
+      <p class="wish-note">${T(`${esc(w.label)} 开放时，想收到一封邮件吗？留下邮箱就好。`, `Want an email when ${esc(w.label)} opens? Just leave your address.`)}</p>
       <form id="notify-form" data-city="${esc(w.key)}" novalidate>
-        <label class="field"><span>Email 邮箱</span>
+        <label class="field"><span>${B('Email', '邮箱')}</span>
           <input type="email" name="email" maxlength="120" autocomplete="email" inputmode="email" value="${esc(me ? me.email : '')}">
         </label>
         <p class="error" id="notify-error"></p>
-        <button class="btn" type="submit">通知我</button>
-        <button class="btn quiet" type="button" data-action="wishes-back">不用了</button>
+        <button class="btn" type="submit">${T('通知我', 'Notify me')}</button>
+        <button class="btn quiet" type="button" data-action="wishes-back">${T('不用了', 'No thanks')}</button>
       </form>`);
   }
 
   function submitNotify(form) {
     const email = form.elements.email.value.trim().toLowerCase();
     const error = $('#notify-error');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void (error.textContent = '请填写邮箱。');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void (error.textContent = T('请填写邮箱。', 'Please enter your email.'));
     error.textContent = '';
     act(async () => {
       const list = await rpc('want_notify', { p_city: form.dataset.city, p_device: deviceId(), p_email: email });
       wishes = Array.isArray(list) ? list : wishes;
       openSheet(wishesHTML());
-      toast('开放时会发邮件告诉你');
+      toast(T('开放时会发邮件告诉你', 'We will email you when it opens'));
     });
   }
 
   function submitWish(form) {
     const name = form.elements.city.value.trim();
     if (name) wish(name, true, name, form);
+  }
+
+  // The example in the "Where" field: a usual meeting point in this city for that kind of activity.
+  const placeHint = type => T(CITIES[city].placePh[type], CITIES[city].placePh[type].replace(' 入口', ' entrance'));
+
+  // The EN / 中文 button: the same site, with English wherever there was Chinese.
+  function setLang(next) {
+    lang = EN_READY && next === 'en' ? 'en' : 'zh';
+    store.set('lang', lang === 'en' ? 'en' : null);
+    dismissSheet();
+    render();
   }
 
   function setCity(next) {
@@ -1125,7 +1205,7 @@
       <input type="hidden" name="${name}" value="${face ? esc(value) : ''}">
       <button type="button" class="pick-btn" data-action="pick-open" aria-haspopup="listbox" aria-expanded="false" aria-label="${label}">${face}</button>
       <div class="pick-list" role="listbox" hidden>
-        <button type="button" role="option" data-action="pick-set" data-value=""><i class="g">–</i><span class="pick-none">None 不填</span></button>
+        <button type="button" role="option" data-action="pick-set" data-value=""><i class="g">–</i><span class="pick-none">${B('None', '不填')}</span></button>
         ${options.map(([v, html, short]) => `<button type="button" role="option" data-action="pick-set" data-value="${esc(v)}"${short ? ` data-face="${esc(short)}"` : ''}>${html}</button>`).join('')}
       </div>
     </div>`;
@@ -1153,10 +1233,10 @@
   }
 
   // \uFE0E keeps the symbols as plain glyphs, so that they can be coloured
-  const GENDERS = [
-    ['f', '<i class="g g-f">♀\uFE0E</i><span>Female 女</span>'],
-    ['m', '<i class="g g-m">♂\uFE0E</i><span>Male 男</span>'],
-    ['x', '<i class="g">🌈</i><span>Other 其他</span>'],
+  const genders = () => [
+    ['f', `<i class="g g-f">♀\uFE0E</i><span>${B('Female', '女')}</span>`],
+    ['m', `<i class="g g-m">♂\uFE0E</i><span>${B('Male', '男')}</span>`],
+    ['x', `<i class="g">🌈</i><span>${B('Other', '其他')}</span>`],
   ];
 
   function closePicks() {
@@ -1172,53 +1252,53 @@
     const value = key => (filled[key] ? ` value="${esc(filled[key])}"` : '');
     const uni = uniOfMail(filled.email);
     openSheet(`
-      <div class="sheet-head"><h2>Say hello 先认识一下</h2>${closeButton}</div>
-      <p class="sheet-sub">不需要真名、照片或自我介绍，邮箱不会展示给别人。</p>
+      <div class="sheet-head"><h2>${B('Say hello', '先认识一下')}</h2>${closeButton}</div>
+      <p class="sheet-sub">${T('不需要真名、照片或自我介绍，邮箱不会展示给别人。', 'No real name, photo or bio needed. Your email is never shown to others.')}</p>
       <form id="signup-form" novalidate>
-        <label class="field"><span>Nickname 昵称 · 见面时怎么叫你</span>
-          <input type="text" name="name" maxlength="20" placeholder="小雨 / Leo" autocomplete="nickname"${value('name')} required>
+        <label class="field"><span>${T('Nickname 昵称 · 见面时怎么叫你', 'Nickname · what to call you')}</span>
+          <input type="text" name="name" maxlength="20" placeholder="${T('小雨 / Leo', 'Leo')}" autocomplete="nickname"${value('name')} required>
         </label>
-        <label class="field"><span>Email 邮箱</span>
+        <label class="field"><span>${B('Email', '邮箱')}</span>
           <input type="email" name="email" placeholder="you@student.ethz.ch" autocomplete="email" inputmode="email"${value('email')} required>
         </label>
-        <ul class="field-note"><li>使用学校邮箱会认证为校内用户，有资格加入 Weekly 组局</li><li>使用其他邮箱会显示为校外用户，只能加入 Activities 活动</li></ul>
+        <ul class="field-note"><li>${T('使用学校邮箱会认证为校内用户，有资格加入 Weekly 组局', 'School email: verified, can join Weekly')}</li><li>${T('使用其他邮箱会显示为校外用户，只能加入 Activities 活动', 'Other email: guest, can only join Activities')}</li></ul>
         <div class="optional">
-          <span class="optional-tag">Optional 选填</span>
+          <span class="optional-tag">${B('Optional', '选填')}</span>
           <div class="optional-row">
-            <div class="field"><span>Department 院系</span>
+            <div class="field"><span>${B('Department', '院系')}</span>
               <div id="dept-control" data-uni="${uni}">${deptControl(uni, filled.dept || '')}</div>
             </div>
-            <div class="field"><span>Gender 性别</span>
-              ${pickHTML('gender', filled.gender || '', GENDERS, 'Gender 性别')}
+            <div class="field"><span>${B('Gender', '性别')}</span>
+              ${pickHTML('gender', filled.gender || '', genders(), 'Gender 性别')}
             </div>
           </div>
         </div>
         <p class="error" id="signup-error"></p>
-        <button class="btn" type="submit">Continue 继续</button>
+        <button class="btn" type="submit">${B('Continue', '继续')}</button>
       </form>`);
   }
 
   function openVerify() {
     openSheet(`
-      <div class="sheet-head"><h2>Check your email 查收验证码</h2>${closeButton}</div>
-      <p class="sheet-sub">验证码已发送到 ${esc(draft.email)}。</p>
+      <div class="sheet-head"><h2>${B('Check your email', '查收验证码')}</h2>${closeButton}</div>
+      <p class="sheet-sub">${T(`验证码已发送到 ${esc(draft.email)}。`, `A code was sent to ${esc(draft.email)}.`)}</p>
       <form id="verify-form" novalidate>
-        <label class="field"><span>Verification code 验证码</span>
-          <input type="text" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位数字" required>
+        <label class="field"><span>${B('Verification code', '验证码')}</span>
+          <input type="text" name="code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="${T('6 位数字', '6 digits')}" required>
         </label>
         <p class="error" id="verify-error"></p>
-        <button class="btn" type="submit">Verify 验证</button>
-        <button type="button" class="link sheet-link" data-action="signup-back">换一个邮箱</button>
-        <p class="hint">没收到？看看垃圾邮件箱，或者 <button type="button" class="link" data-action="resend">重新发送</button>。</p>
+        <button class="btn" type="submit">${B('Verify', '验证')}</button>
+        <button type="button" class="link sheet-link" data-action="signup-back">${T('换一个邮箱', 'Use another email')}</button>
+        <p class="hint">${T('没收到？看看垃圾邮件箱，或者', 'Nothing yet? Check your spam folder, or')} <button type="button" class="link" data-action="resend">${T('重新发送', 'send it again')}</button>${T('。', '.')}</p>
       </form>`);
     sheet.querySelector('input[name=code]').focus();
   }
 
   // Why a code could not be sent or was refused, in words for the person.
   function authMessage(error, fallback) {
-    if (!error.status) return TROUBLE;
-    if (error.status === 429) return '发送太频繁了，请过一会儿再试。Too many attempts.';
-    if (/expired|invalid/i.test(error.message)) return '验证码不对或已过期，再看一下。That code does not match.';
+    if (!error.status) return trouble();
+    if (error.status === 429) return T('发送太频繁了，请过一会儿再试。Too many attempts.', 'Too many attempts. Please try again in a while.');
+    if (/expired|invalid/i.test(error.message)) return T('验证码不对或已过期，再看一下。That code does not match.', 'That code does not match or has expired.');
     return fallback;
   }
 
@@ -1233,8 +1313,8 @@
     const gender = data.get('gender') || '';
     const email = data.get('email').trim().toLowerCase();
     const error = $('#signup-error');
-    if (!name) return void (error.textContent = '请填写昵称。Please enter a nickname.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void (error.textContent = '请填写邮箱。Please enter your email.');
+    if (!name) return void (error.textContent = T('请填写昵称。Please enter a nickname.', 'Please enter a nickname.'));
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void (error.textContent = T('请填写邮箱。Please enter your email.', 'Please enter your email.'));
     if (busy) return;
     busy = true;
     const button = form.querySelector('button[type=submit]');
@@ -1245,7 +1325,7 @@
       draft = { name, dept, gender, email };
       openVerify();
     } catch (e) {
-      error.textContent = authMessage(e, '验证码没发出去，请检查邮箱地址。Could not send the code.');
+      error.textContent = authMessage(e, T('验证码没发出去，请检查邮箱地址。Could not send the code.', 'Could not send the code. Please check the address.'));
       button.disabled = false;
     } finally {
       busy = false;
@@ -1257,9 +1337,9 @@
     busy = true;
     try {
       await sendCode(draft.email);
-      toast('已重新发送');
+      toast(T('已重新发送', 'Sent again'));
     } catch (e) {
-      toast(authMessage(e, '没发出去，请稍后再试。'));
+      toast(authMessage(e, T('没发出去，请稍后再试。', 'Could not send. Please try again later.')));
     } finally {
       busy = false;
     }
@@ -1269,7 +1349,7 @@
     if (!draft || busy) return;
     const code = new FormData(form).get('code').replace(/\s/g, '');
     const error = $('#verify-error');
-    if (!/^\d{6}$/.test(code)) return void (error.textContent = '请输入 6 位验证码。Enter the 6-digit code.');
+    if (!/^\d{6}$/.test(code)) return void (error.textContent = T('请输入 6 位验证码。Enter the 6-digit code.', 'Enter the 6-digit code.'));
     busy = true;
     const button = form.querySelector('button[type=submit]');
     button.disabled = true;
@@ -1284,9 +1364,9 @@
       const next = pending;
       pending = null;
       busy = false;
-      if (next) next(); else toast(`欢迎，${name}`);
+      if (next) next(); else toast(T(`欢迎，${name}`, `Welcome, ${name}`));
     } catch (e) {
-      error.textContent = e.server ? e.message : authMessage(e, '验证码不对或已过期，再看一下。That code does not match.');
+      error.textContent = e.server ? e.message : authMessage(e, T('验证码不对或已过期，再看一下。That code does not match.', 'That code does not match or has expired.'));
       if (button.isConnected) button.disabled = false;
     } finally {
       busy = false;
@@ -1294,7 +1374,7 @@
   }
 
   function signOut() {
-    ask({ title: 'Sign out? 确定退出吗？', yesLabel: 'Sign out 退出' }, () => { closeSheet(); doSignOut(); });
+    ask({ title: B('Sign out?', '确定退出吗？'), yesLabel: B('Sign out', '退出') }, () => { closeSheet(); doSignOut(); });
   }
 
   function doSignOut() {
@@ -1310,7 +1390,7 @@
   }
 
   function deleteAccount() {
-    ask({ title: 'Delete account? 确定注销账号吗？', text: '你的昵称、报名和发起的活动都会被删除，无法恢复。', yesLabel: 'Delete 注销账号' },
+    ask({ title: B('Delete account?', '确定注销账号吗？'), text: T('你的昵称、报名和发起的活动都会被删除，无法恢复。', 'Your nickname, sign-ups and posted activities will be deleted for good.'), yesLabel: B('Delete', '注销账号') },
       () => { closeSheet(); doDeleteAccount(); });
   }
 
@@ -1321,7 +1401,7 @@
       me = null;
       view = 'plaza';
       await sync();
-      toast('账号已注销');
+      toast(T('账号已注销', 'Account deleted'));
     });
   }
 
@@ -1334,11 +1414,11 @@
   function whenFieldsHTML(next) {
     return `
         <div class="row">
-          <div class="field"><span class="field-label">Date 日期</span>
+          <div class="field"><span class="field-label">${B('Date', '日期')}</span>
             <input type="hidden" name="date" value="${isoDate(next)}">
             <button type="button" class="when-field" data-action="when" data-part="date" aria-expanded="false"><span id="date-label"></span><i>▾</i></button>
           </div>
-          <div class="field"><span class="field-label">Time 时间</span>
+          <div class="field"><span class="field-label">${B('Time', '时间')}</span>
             <input type="hidden" name="time" value="${fmtTime(next)}">
             <button type="button" class="when-field" data-action="when" data-part="time" aria-expanded="false"><span id="time-label"></span><i>▾</i></button>
           </div>
@@ -1457,47 +1537,47 @@
     const next = new Date(now.getTime() + 60 * 60 * 1000);
     next.setMinutes(0);
     openSheet(`
-      <div class="sheet-head"><h2>${invite ? 'Meet again 再约一次' : 'Create 发起活动'}</h2>${closeButton}</div>
-      ${invite ? `<p class="sheet-sub">想和 ${esc(invite.person.name)} 一起做什么？填好后，对方会收到邀请。</p>` : ''}
+      <div class="sheet-head"><h2>${invite ? B('Meet again', '再约一次') : B('Create', '发起活动')}</h2>${closeButton}</div>
+      ${invite ? `<p class="sheet-sub">${T(`想和 ${esc(invite.person.name)} 一起做什么？填好后，对方会收到邀请。`, `What would you like to do with ${esc(invite.person.name)}? They get an invitation once you post.`)}</p>` : ''}
       <form id="create-form" novalidate>
         ${invite ? `<input type="hidden" name="met" value="${esc(invite.entry.id)}">
                     <input type="hidden" name="who" value="${esc(invite.person.id)}">` : ''}
-        <span class="field-label">Type 类型</span>
+        <span class="field-label">${B('Type', '类型')}</span>
         <div class="seg">
           ${Object.entries(TYPES).map(([k, t], i) => `
             <label><input type="radio" name="type" value="${k}"${i === 0 ? ' checked' : ''}>
-              <span>${t.icon} ${t.zh}</span></label>`).join('')}
+              <span>${t.icon} ${T(t.zh, t.en)}</span></label>`).join('')}
         </div>
-        <label class="field"><span>Title 想做什么</span>
-          <input type="text" name="title" maxlength="40" placeholder="${TYPES.meal.ph}" required>
+        <label class="field"><span>${T('Title 想做什么', 'What')}</span>
+          <input type="text" name="title" maxlength="40" placeholder="${T(TYPES.meal.ph, TYPES.meal.phEn)}" required>
         </label>
         ${whenFieldsHTML(next)}
-        <label class="field"><span>Where 在哪里见</span>
-          <input type="text" name="place" maxlength="40" placeholder="${CITIES[city].placePh.meal}" required>
+        <label class="field"><span>${T('Where 在哪里见', 'Where')}</span>
+          <input type="text" name="place" maxlength="40" placeholder="${placeHint('meal')}" required>
         </label>
         <div class="field">
-          <span class="field-label">Group size 人数（含你自己）</span>
+          <span class="field-label">${T('Group size 人数（含你自己）', 'Group size (including you)')}</span>
           <div class="seg" id="cap-seg">
             ${[2, 3, 4].map(n => `
               <label><input type="radio" name="cap" value="${n}"${n === (invite ? 2 : 4) ? ' checked' : ''}>
-                <span>${n} 人</span></label>`).join('')}
+                <span>${T(`${n} 人`, n)}</span></label>`).join('')}
           </div>
           <div class="stepper" id="cap-step" hidden>
             <button type="button" data-action="cap-step" data-by="-1" aria-label="Fewer 减少">−</button>
-            <output id="cap-num">${OTHER_START} 人</output>
+            <output id="cap-num">${T(`${OTHER_START} 人`, OTHER_START)}</output>
             <button type="button" data-action="cap-step" data-by="1" aria-label="More 增加">+</button>
             <input type="hidden" name="capn" value="${OTHER_START}">
           </div>
         </div>
         <label class="check" id="fdp-row" hidden>
           <input type="checkbox" name="fdp">
-          <span><strong>Friends Day Pass 拼天票（限 25 岁以下）</strong><br>一张票最多 ${FDP_SEATS} 人同行，CHF ${FDP_PRICE} 平摊。</span>
+          <span><strong>${T('Friends Day Pass 拼天票（限 25 岁以下）', 'Friends Day Pass (under 25 only)')}</strong><br>${T(`一张票最多 ${FDP_SEATS} 人同行，CHF ${FDP_PRICE} 平摊。`, `One pass covers up to ${FDP_SEATS} people travelling together; CHF ${FDP_PRICE} shared.`)}</span>
         </label>
-        <label class="field"><span>Note 想说的话（选填）</span>
-          <textarea name="note" maxlength="140" placeholder="不用准备话题，来就好。"></textarea>
+        <label class="field"><span>${T('Note 想说的话（选填）', 'Note (optional)')}</span>
+          <textarea name="note" maxlength="140" placeholder="${T('不用准备话题，来就好。', 'No need to prepare topics. Just come.')}"></textarea>
         </label>
         <p class="error" id="create-error"></p>
-        <button class="btn" type="submit">${invite ? 'Invite 发出邀请' : 'Post 发布'}</button>
+        <button class="btn" type="submit">${invite ? B('Invite', '发出邀请') : B('Post', '发布')}</button>
       </form>`);
     whenOpen = null;
     syncWhen();
@@ -1510,10 +1590,10 @@
     const type = data.get('type');
     const when = new Date(`${data.get('date')}T${data.get('time')}`);
     const error = $('#create-error');
-    if (!title) return void (error.textContent = '写一句想做什么吧。Add a title.');
-    if (!place) return void (error.textContent = '在哪里见面？Add a place.');
-    if (isNaN(when)) return void (error.textContent = '请选择日期和时间。Pick a date and time.');
-    if (when.getTime() < Date.now()) return void (error.textContent = '时间已经过去了。That time has passed.');
+    if (!title) return void (error.textContent = T('写一句想做什么吧。Add a title.', 'Add a title.'));
+    if (!place) return void (error.textContent = T('在哪里见面？Add a place.', 'Add a place.'));
+    if (isNaN(when)) return void (error.textContent = T('请选择日期和时间。Pick a date and time.', 'Pick a date and time.'));
+    if (when.getTime() < Date.now()) return void (error.textContent = T('时间已经过去了。That time has passed.', 'That time has passed.'));
     if (busy) return;
 
     const fdp = type === 'trip' && data.get('fdp') === 'on';
@@ -1536,9 +1616,9 @@
       view = 'plaza';
       filter = 'all';
       await sync();
-      toast(invite ? `已邀请 ${invite.person.name}` : '已发布');
+      toast(invite ? T(`已邀请 ${invite.person.name}`, `Invited ${invite.person.name}`) : T('已发布', 'Posted'));
     } catch (e) {
-      error.textContent = e.server ? e.message : TROUBLE;
+      error.textContent = e.server ? e.message : trouble();
       if (button.isConnected) button.disabled = false;
     } finally {
       busy = false;
@@ -1569,7 +1649,7 @@
       await rpc('join_activity', { p_id: id });
       await sync();
       openDetail(id);
-      toast('已加入');
+      toast(T('已加入', 'Joined'));
     });
   }
 
@@ -1578,7 +1658,7 @@
     if (!a) return;
     const isTable = !!a.matched;
     if (isTable) {
-      return ask({ title: "Can't make it? 确定取消参加吗？", text: '同桌的人会收到通知。', yesLabel: "Can't make it 取消参加" },
+      return ask({ title: B("Can't make it?", '确定取消参加吗？'), text: T('同桌的人会收到通知。', 'The others in your group will be told.'), yesLabel: B("Can't make it", '取消参加') },
         () => doLeave(id, true), () => openDetail(id));
     }
     doLeave(id, false);
@@ -1590,12 +1670,12 @@
       delete threads[id];
       await sync();
       if (isTable || !findActivity(id)) closeSheet(); else openDetail(id);
-      toast('已退出');
+      toast(T('已退出', 'Left'));
     });
   }
 
   function cancel(id) {
-    ask({ title: 'Cancel this activity? 确定取消这个活动吗？', text: '已经加入的人会收到通知。', yesLabel: 'Cancel activity 取消活动' },
+    ask({ title: B('Cancel this activity?', '确定取消这个活动吗？'), text: T('已经加入的人会收到通知。', 'Everyone who joined will be told.'), yesLabel: B('Cancel activity', '取消活动') },
       () => doCancel(id), () => openDetail(id));
   }
 
@@ -1605,19 +1685,19 @@
       delete threads[id];
       closeSheet();
       await sync();
-      toast('已取消');
+      toast(T('已取消', 'Cancelled'));
     });
   }
 
   function poolIn(key) {
     if (!SLOTS.some(s => s.key === key)) return;
-    if (isGuest()) return toast(GUEST_NOTE);
+    if (isGuest()) return toast(guestNote());
     const where = shownAreas();
     if (missingFor(key)) return toast(missingFor(key));
     act(async () => {
       await rpc('count_me_in', { p_slot: key, p_areas: where, p_days: picks[key] });
       await sync();
-      toast(`已加入 · ${areaLabels(where)}`);
+      toast(`${T('已加入', 'Joined')} · ${areaLabels(where)}`);
     });
   }
 
@@ -1629,7 +1709,7 @@
     if (!chosen.delete(k)) chosen.add(k);
     const next = areasOf(city).filter(a => chosen.has(a));
     const mine = signupsHere();
-    if (mine.length && !next.length) return toast('至少留一个校区');
+    if (mine.length && !next.length) return toast(T('至少留一个校区', 'Keep at least one campus'));
     areaPicks[city] = next;
     store.set('campuses', areaPicks);
     if (!mine.length) return render();
@@ -1638,7 +1718,7 @@
       render();
       await rpc('set_areas', { p_areas: next });
       await sync();
-      toast(`校区已更新 · ${areaLabels(next)}`);
+      toast(`${T('校区已更新', 'Campuses updated')} · ${areaLabels(next)}`);
     });
   }
 
@@ -1654,13 +1734,14 @@
       return render();
     }
     // Once I am signed up, at least one day has to stay ticked.
-    if (!days.length) return toast('至少留一天');
+    if (!days.length) return toast(T('至少留一天', 'Keep at least one day'));
     act(async () => {
       mine.days = days; // shown at once; the server confirms
       render();
       await rpc('set_days', { p_slot: key, p_days: days });
       await sync();
-      toast(`${SLOTS.find(s => s.key === key).zh}时间已更新 · ${days.map(k => WEEKDAYS[k]).join('、')}`);
+      const slot = SLOTS.find(s => s.key === key);
+      toast(T(`${slot.zh}时间已更新 · ${days.map(k => WEEKDAYS[k]).join('、')}`, `${slot.en} days updated · ${days.map(k => WEEKDAYS_EN[k]).join(', ')}`));
     });
   }
 
@@ -1669,7 +1750,7 @@
     act(async () => {
       await rpc('count_me_out', { p_slot: key }); // withdrawing also stops the weekly sign-up
       await sync();
-      toast(every ? '已取消 · 每周 +1 也关了' : '已取消');
+      toast(every ? T('已取消 · 每周 +1 也关了', 'Withdrawn · weekly +1 is off too') : T('已取消', 'Withdrawn'));
     });
   }
 
@@ -1679,7 +1760,7 @@
     act(async () => {
       await rpc('set_standing', { p_slot: key, p_on: on });
       await sync();
-      toast(on ? '以后每周自动 +1，随时可以关' : '已关闭每周 +1');
+      toast(on ? T('以后每周自动 +1，随时可以关', 'You are in every week from now on; turn it off any time') : T('已关闭每周 +1', 'Weekly +1 is off'));
     });
   }
 
@@ -1689,8 +1770,8 @@
       await rpc('set_prefs', { p_min3: next.min3, p_same: next.same, ...(gender ? { p_gender: gender } : {}) });
       await sync();
       closeSheet();
-      const [key, label] = PREFS.find(([k]) => next[k] !== next.was[k]);
-      toast(next[key] ? `已设置：${label}` : `已取消：${label}`);
+      const [key, zh, en] = PREFS.find(([k]) => next[k] !== next.was[k]);
+      toast(next[key] ? T(`已设置：${zh}`, `Set: ${en}`) : T(`已取消：${zh}`, `Off: ${en}`));
     });
   }
 
@@ -1702,9 +1783,9 @@
     if (key === 'same' && next.same && !me.gender) {
       wanted = next;
       return openSheet(`
-        <div class="sheet-head"><h2>Gender 性别</h2>${closeButton}</div>
-        <p class="sheet-sub">“仅同性”需要知道你的性别。只用于组局，别人看不到。</p>
-        <div class="ask">${GENDERS.map(([value, html]) => `<button class="btn quiet pref-gender" data-action="pref-gender" data-value="${value}">${html}</button>`).join('')}</div>`);
+        <div class="sheet-head"><h2>${B('Gender', '性别')}</h2>${closeButton}</div>
+        <p class="sheet-sub">${T('“仅同性”需要知道你的性别。只用于组局，别人看不到。', '“Same gender only” needs your gender. It is used only to form groups; nobody else sees it.')}</p>
+        <div class="ask">${genders().map(([value, html]) => `<button class="btn quiet pref-gender" data-action="pref-gender" data-value="${value}">${html}</button>`).join('')}</div>`);
     }
     setPrefs(next);
   }
@@ -1752,7 +1833,7 @@
     drawLink = { week, key };
     rpc('draw_control', { p_week: week, p_key: key, p_action: 'look' })
       .then(d => drawSheet(d, asked))
-      .catch(error => toast(error.server ? error.message : TROUBLE));
+      .catch(error => toast(error.server ? error.message : trouble()));
   }
 
   function drawGo(action) {
@@ -1803,7 +1884,7 @@
         const input = el.closest('.stepper').querySelector('input');
         const n = Math.min(Math.max(Number(input.value) + Number(el.dataset.by), 2), OTHER_MAX);
         input.value = String(n);
-        $('#cap-num').textContent = `${n} 人`;
+        $('#cap-num').textContent = T(`${n} 人`, n);
         break;
       }
       case 'open': openDetail(id); break;
@@ -1812,13 +1893,14 @@
       case 'cancel': cancel(id); break;
       case 'pool-in': if (missingFor(key)) toast(missingFor(key)); else requireMe(() => poolIn(key)); break;
       case 'pool-out': poolOut(key); break;
-      case 'students-only': toast(GUEST_NOTE); break;
+      case 'students-only': toast(guestNote()); break;
       case 'repeat': toggleRepeat(key); break;
       case 'pref': togglePref(key); break;
       case 'pref-gender': if (wanted) { const next = wanted; wanted = null; setPrefs(next, el.dataset.value); } break;
       case 'day': toggleDay(key, Number(el.dataset.day)); break;
       case 'area': toggleArea(el.dataset.area); break;
       case 'city': openCity(); break;
+      case 'lang': setLang(lang === 'en' ? 'zh' : 'en'); break;
       case 'set-city': setCity(el.dataset.city); break;
       case 'wishes': openWishes(); break;
       case 'wishes-back': openSheet(wishesHTML()); break;
@@ -1872,8 +1954,8 @@
     if (!form) return;
     if (e.target.name === 'type') {
       const type = e.target.value;
-      form.elements.title.placeholder = TYPES[type].ph;
-      form.elements.place.placeholder = CITIES[city].placePh[type];
+      form.elements.title.placeholder = T(TYPES[type].ph, TYPES[type].phEn);
+      form.elements.place.placeholder = placeHint(type);
       $('#fdp-row').hidden = type !== 'trip';
       if (type !== 'trip') form.elements.fdp.checked = false;
       $('#cap-seg').hidden = type === 'other';
