@@ -942,7 +942,7 @@
             <span class="city-check">${k === city ? '✓' : ''}</span>
           </button>`).join('')}
         <button class="city-row" data-action="wishes">
-          <span><strong>其他城市</strong><small>还没开放 · 先 +1</small></span>
+          <span><strong>其他城市</strong><small>让 YiQi 来到你的城市</small></span>
           <span class="city-next">›</span>
         </button>
       </div>`);
@@ -1014,22 +1014,16 @@
     });
   }
 
-  // Optional, after a +1: an email (and university) to hear once when that city opens.
+  // Optional, after a +1: an email to hear once when that city opens.
   function openNotify(w) {
     openSheet(`
       <div class="sheet-head"><h2>Notify me 开放时通知我</h2>${closeButton}</div>
       <p class="wish-thanks">期待在你的城市也能一起！</p>
+      <p class="wish-note">${esc(w.label)} 开放时，想收到一封邮件吗？留下邮箱就好。</p>
       <form id="notify-form" data-city="${esc(w.key)}" novalidate>
-        <div class="optional">
-          <span class="optional-tag">Optional 选填</span>
-          <p class="optional-note">${esc(w.label)} 开放时，想收到一封邮件吗？留下邮箱就好。</p>
-          <label class="field"><span>Email 邮箱</span>
-            <input type="email" name="email" maxlength="120" autocomplete="email" inputmode="email" value="${esc(me ? me.email : '')}">
-          </label>
-          <label class="field"><span>University 学校</span>
-            <input type="text" name="uni" maxlength="40" value="${esc(me && me.uni ? me.uni : '')}">
-          </label>
-        </div>
+        <label class="field"><span>Email 邮箱</span>
+          <input type="email" name="email" maxlength="120" autocomplete="email" inputmode="email" value="${esc(me ? me.email : '')}">
+        </label>
         <p class="error" id="notify-error"></p>
         <button class="btn" type="submit">通知我</button>
         <button class="btn quiet" type="button" data-action="wishes-back">不用了</button>
@@ -1042,9 +1036,7 @@
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return void (error.textContent = '请填写邮箱。');
     error.textContent = '';
     act(async () => {
-      const list = await rpc('want_notify', {
-        p_city: form.dataset.city, p_device: deviceId(), p_email: email, p_uni: form.elements.uni.value.trim(),
-      });
+      const list = await rpc('want_notify', { p_city: form.dataset.city, p_device: deviceId(), p_email: email });
       wishes = Array.isArray(list) ? list : wishes;
       openSheet(wishesHTML());
       toast('开放时会发邮件告诉你');

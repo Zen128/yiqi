@@ -932,9 +932,6 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 }
 .wish-add:focus-within { border-color: var(--ink); }
 .wish-thanks { margin: 6px 0 0; font-size: 17px; font-weight: 600; }
-#notify-form .optional { margin-top: 14px; }
-.optional-note { margin: 6px 0 2px; font-size: 14px; line-height: 1.6; }
-.optional .field input[type="email"] { height: 46px; padding-top: 0; padding-bottom: 0; padding-left: 12px; }
 #notify-form .error { min-height: 0; }
 #notify-form .btn { margin-top: 16px; }
 #notify-form .btn.quiet { margin-top: 10px; }
