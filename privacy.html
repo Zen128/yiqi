@@ -19,6 +19,7 @@
     .doc p, .doc li { color: var(--ink, #2b2622); }
     .doc ul { padding-left: 20px; margin: 6px 0; }
     .doc .en { margin-bottom: 8px; }
+    .doc ul.en { margin-bottom: 14px; }
     .doc .date { color: var(--muted); font-size: 13px; margin: 0; }
     .doc a { color: inherit; }
   </style>
@@ -44,7 +45,15 @@
       <p>YiQi 是由 ETH 学生自行发起的非商业项目，在苏黎世运营，与任何官方机构都没有隶属关系。有任何问题请发邮件到 <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a>。</p>
 
       <h2>What we store 我们保存什么</h2>
-      <p class="en">We store your email (for codes, results and reminders; never shown to others, never used for advertising), your nickname, optional department and the university derived from your email domain, your gender if you choose to give it (never shown to others), your Weekly preferences if you set any (group of at least three, same gender only; used only to form groups, never shown to others), the activities you post or join, your Weekly sign-ups and Meet again choices, and the temporary chat of an activity, which only its members can read and which is deleted a few hours after the activity starts. A +1 for a city that is not open yet stores only the city and a random id kept in your browser (no email needed; linked to your account if you are signed in). If you leave an email there (optional), it is used only to tell you once when that city opens and is then deleted; taking the +1 back deletes it too.</p>
+      <ul class="en">
+        <li><strong>Email</strong>: for codes, group results and reminders. Never shown to other users, never used for advertising.</li>
+        <li><strong>Nickname and department</strong> (department optional), and the university derived from your email domain.</li>
+        <li><strong>Gender</strong> (optional): never shown to other users.</li>
+        <li><strong>Weekly preferences</strong> (optional; “at least three”, “same gender only”): used only to form Weekly groups, never shown to other users. “Same gender only” uses the gender you gave.</li>
+        <li><strong>Your activities</strong>: the activities you post or join, your Weekly sign-ups and your Meet again choices.</li>
+        <li><strong>+1 for other cities</strong>: only the city and a random id kept in your browser (to avoid counting twice); no email needed. It is linked to your account if you are signed in. If you leave an email (optional), it is used only to tell you once when that city opens and is then deleted; taking the +1 back deletes it too.</li>
+        <li><strong>Temporary chat</strong> (text and pictures): only people in the same activity can read it, and it is deleted a few hours after the activity starts. Pictures are compressed on your phone before they are sent; attached details such as where a photo was taken are not uploaded.</li>
+      </ul>
       <ul>
         <li><strong>邮箱</strong>：用来发验证码、组局结果和提醒。不会展示给其他用户，也不会用来发广告。</li>
         <li><strong>昵称和院系</strong>（院系选填），以及由邮箱域名得出的学校。</li>
@@ -60,7 +69,13 @@
       <p>在你发起或加入的活动里，别人能看到你的昵称、院系和学校（或“校外用户”）。广场上的活动不登录也能看到。Meet again 的选择只有在双方互选时，对方才会知道。</p>
 
       <h2>Where the data lives 数据在哪里</h2>
-      <p class="en">The database is hosted by Supabase in Zürich; emails are sent through Resend (EU region); the pages themselves are served by GitHub Pages, which sees your IP address as any web host does; the domain and mailbox are with Infomaniak (Switzerland). There are no ads, analytics, trackers or cookies. Your browser keeps your sign-in and a few display preferences on your own device.</p>
+      <ul>
+        <li>Database: Supabase, with servers in Zürich.</li>
+        <li>Email delivery: Resend (EU region).</li>
+        <li>Web pages: GitHub Pages. Like any web host, it sees your IP address.</li>
+        <li>Domain and mailbox: Infomaniak (Switzerland).</li>
+      </ul>
+      <p class="en">We use no ads, analytics or trackers, and no cookies. Your browser keeps your sign-in and a few display preferences on your own device.</p>
       <ul>
         <li>数据库：Supabase，服务器在苏黎世。</li>
         <li>邮件发送：Resend（欧盟区域）。</li>
