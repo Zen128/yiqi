@@ -18,7 +18,7 @@
     .doc h2 { font-size: 16px; margin: 26px 0 6px; }
     .doc p, .doc li { color: var(--ink, #2b2622); }
     .doc ul { padding-left: 20px; margin: 6px 0; }
-    .doc .en { color: var(--muted); font-size: 13.5px; }
+    .doc .en { margin-bottom: 8px; }
     .doc .date { color: var(--muted); font-size: 13px; margin: 0; }
     .doc a { color: inherit; }
   </style>
@@ -37,13 +37,14 @@
 
     <main class="doc">
       <h1>Privacy 隐私</h1>
-      <p class="date">2026 年 12 月 · December 2026</p>
+      <p class="date">December 2026 · 2026 年 12 月</p>
 
       <h2>Who we are 我们是谁</h2>
-      <p>YiQi 是由 ETH 学生自行发起的非商业项目，在苏黎世运营，与任何官方机构都没有隶属关系。有任何问题请发邮件到 <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a>。</p>
       <p class="en">YiQi is a non-commercial project run by ETH students in Zürich. It is not affiliated with any university or other official body. Contact: hi@yiqi.ch.</p>
+      <p>YiQi 是由 ETH 学生自行发起的非商业项目，在苏黎世运营，与任何官方机构都没有隶属关系。有任何问题请发邮件到 <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a>。</p>
 
       <h2>What we store 我们保存什么</h2>
+      <p class="en">We store your email (for codes, results and reminders; never shown to others, never used for advertising), your nickname, optional department and the university derived from your email domain, your gender if you choose to give it (never shown to others), your Weekly preferences if you set any (group of at least three, same gender only; used only to form groups, never shown to others), the activities you post or join, your Weekly sign-ups and Meet again choices, and the temporary chat of an activity, which only its members can read and which is deleted a few hours after the activity starts. A +1 for a city that is not open yet stores only the city and a random id kept in your browser (no email needed; linked to your account if you are signed in). If you leave an email there (optional), it is used only to tell you once when that city opens and is then deleted; taking the +1 back deletes it too.</p>
       <ul>
         <li><strong>邮箱</strong>：用来发验证码、组局结果和提醒。不会展示给其他用户，也不会用来发广告。</li>
         <li><strong>昵称和院系</strong>（院系选填），以及由邮箱域名得出的学校。</li>
@@ -53,13 +54,13 @@
         <li><strong>其他城市的 +1</strong>：只保存城市和一个存在你浏览器里的随机编号（避免重复计数），不需要邮箱。登录状态下会和你的账号关联。如果你留下邮箱（选填），只用来在这个城市开放时通知你一次，之后删除；取消 +1 时也会一起删除。</li>
         <li><strong>临时聊天</strong>（文字和图片）：只有同一个活动里的人能看到，活动开始几小时后自动删除。图片会先在你的手机上压缩再发送，拍摄地点等附带信息不会上传。</li>
       </ul>
-      <p class="en">We store your email (for codes, results and reminders; never shown to others, never used for advertising), your nickname, optional department and the university derived from your email domain, your gender if you choose to give it (never shown to others), your Weekly preferences if you set any (group of at least three, same gender only; used only to form groups, never shown to others), the activities you post or join, your Weekly sign-ups and Meet again choices, and the temporary chat of an activity, which only its members can read and which is deleted a few hours after the activity starts. A +1 for a city that is not open yet stores only the city and a random id kept in your browser (no email needed; linked to your account if you are signed in). If you leave an email there (optional), it is used only to tell you once when that city opens and is then deleted; taking the +1 back deletes it too.</p>
 
       <h2>What others see 别人能看到什么</h2>
-      <p>在你发起或加入的活动里，别人能看到你的昵称、院系和学校（或“校外用户”）。广场上的活动不登录也能看到。Meet again 的选择只有在双方互选时，对方才会知道。</p>
       <p class="en">In activities you post or join, others see your nickname, department and university (or “guest”, if your email is not a university one). Activities on the plaza are visible without signing in. A Meet again choice is only revealed when it is mutual.</p>
+      <p>在你发起或加入的活动里，别人能看到你的昵称、院系和学校（或“校外用户”）。广场上的活动不登录也能看到。Meet again 的选择只有在双方互选时，对方才会知道。</p>
 
       <h2>Where the data lives 数据在哪里</h2>
+      <p class="en">The database is hosted by Supabase in Zürich; emails are sent through Resend (EU region); the pages themselves are served by GitHub Pages, which sees your IP address as any web host does; the domain and mailbox are with Infomaniak (Switzerland). There are no ads, analytics, trackers or cookies. Your browser keeps your sign-in and a few display preferences on your own device.</p>
       <ul>
         <li>数据库：Supabase，服务器在苏黎世。</li>
         <li>邮件发送：Resend（欧盟区域）。</li>
@@ -67,15 +68,14 @@
         <li>域名和邮箱：Infomaniak（瑞士）。</li>
       </ul>
       <p>我们不使用广告、统计或追踪工具，也不使用 cookie。你的浏览器只在本机保存登录状态和几项界面偏好。</p>
-      <p class="en">The database is hosted by Supabase in Zürich; emails are sent through Resend (EU region); the pages themselves are served by GitHub Pages, which sees your IP address as any web host does; the domain and mailbox are with Infomaniak (Switzerland). There are no ads, analytics, trackers or cookies. Your browser keeps your sign-in and a few display preferences on your own device.</p>
 
       <h2>How long we keep it 保存多久</h2>
-      <p>结束的活动在 30 天后删除，邮件发送记录保留 30 天。账号信息保留到你注销为止。</p>
       <p class="en">Finished activities are deleted after 30 days, and the record of emails sent is kept for 30 days. Your account is kept until you delete it.</p>
+      <p>结束的活动在 30 天后删除，邮件发送记录保留 30 天。账号信息保留到你注销为止。</p>
 
       <h2>Your rights 你的权利</h2>
-      <p>你可以随时在“我的”页面底部点“注销账号”，你的昵称、报名和发起的活动会被立即删除。想查看、更正或删除你的数据，也可以发邮件到 <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a>。</p>
       <p class="en">You can delete your account at any time at the bottom of the “Mine” page; your nickname, sign-ups and posted activities are removed immediately. To see, correct or delete your data you can also write to hi@yiqi.ch.</p>
+      <p>你可以随时在“我的”页面底部点“注销账号”，你的昵称、报名和发起的活动会被立即删除。想查看、更正或删除你的数据，也可以发邮件到 <a href="mailto:hi@yiqi.ch">hi@yiqi.ch</a>。</p>
 
       <p class="foot"><a href="index.html">← Back 返回</a></p>
     </main>
