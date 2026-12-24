@@ -97,6 +97,8 @@
   const SERVER_EN = {
     'Full 已满': 'Full',
     '“仅同性”需要先选择性别。': '“Same gender only” needs your gender first.',
+    '“仅同性”目前只适用于女/男。': '“Same gender only” is for female / male only for now.',
+    '“仅同性”目前只适用于女/男，请先取消“仅同性”。': '“Same gender only” is for female / male only for now. Turn it off first.',
     '你们已经约过了。': 'You two already have a plan.',
     '你发起的活动太多了，先等等吧。': 'You have posted a lot of activities. Please wait a bit.',
     '先 +1，再设成每周。': 'Tap +1 first, then make it weekly.',
@@ -1764,7 +1766,8 @@
     });
   }
 
-  // "至少三人" / "仅同性". The second needs my gender: asked for here if it was left empty.
+  // "至少三人" / "仅同性". The second needs my gender, 女 or 男: asked for here if it was left
+  // empty. 其他 is not one gender, so there is no "same" for it.
   function setPrefs(next, gender) {
     act(async () => {
       await rpc('set_prefs', { p_min3: next.min3, p_same: next.same, ...(gender ? { p_gender: gender } : {}) });
@@ -1780,12 +1783,15 @@
     if (!me || !PREFS.some(([k]) => k === key)) return;
     const was = { min3: !!me.min3, same: !!me.same };
     const next = { ...was, [key]: !was[key], was };
+    if (key === 'same' && next.same && me.gender === 'x') {
+      return toast(T('“仅同性”目前只适用于女/男', '“Same gender only” is for female / male only for now'));
+    }
     if (key === 'same' && next.same && !me.gender) {
       wanted = next;
       return openSheet(`
         <div class="sheet-head"><h2>${B('Gender', '性别')}</h2>${closeButton}</div>
         <p class="sheet-sub">${T('“仅同性”需要知道你的性别。只用于组局，别人看不到。', '“Same gender only” needs your gender. It is used only to form groups; nobody else sees it.')}</p>
-        <div class="ask">${genders().map(([value, html]) => `<button class="btn quiet pref-gender" data-action="pref-gender" data-value="${value}">${html}</button>`).join('')}</div>`);
+        <div class="ask">${genders().filter(([value]) => value !== 'x').map(([value, html]) => `<button class="btn quiet pref-gender" data-action="pref-gender" data-value="${value}">${html}</button>`).join('')}</div>`);
     }
     setPrefs(next);
   }
