@@ -760,7 +760,7 @@
     $('#city-chip').textContent = `${CITIES[city].label} ▾`;
     if ($('#lang-chip')) $('#lang-chip').textContent = T('EN', '中文');
     document.documentElement.lang = T('zh-Hans', 'en');
-    document.title = T('YiQi · 要不要一起', 'YiQi · Why not together');
+    document.title = T('YiQi · 要不要一起？', 'YiQi · Why not together?');
     $('.tab[data-view="plaza"] span:last-child').textContent = B('Plaza', '广场');
     $('.tab[data-view="mine"] span:last-child').textContent = B('Mine', '我的');
     // The filter row scrolls sideways on a phone: keep the chosen chip in view.
