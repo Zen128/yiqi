@@ -835,7 +835,7 @@
         <div class="profile-info">
           <strong>${esc(me.name)}${verifiedHTML(me)}</strong>
           <span>${esc(me.dept || me.email)}</span>
-          <button class="link profile-edit" data-action="profile">${T('编辑', 'Edit')}</button>
+          <button class="link profile-edit" data-action="profile">${B('Edit', '编辑')}</button>
         </div>
         <button class="link" data-action="signout">${B('Sign out', '退出')}</button>
       </div>`;
