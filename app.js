@@ -646,7 +646,7 @@
           <ul>
             <li>${T('选好校区和时间（多选更好组局），再点', 'Pick campuses &amp; days (more is better), tap')} <b class="plus-key">+1</b></li>
             <li>${T(`周日 ${pad(DRAW_HOUR)}:00 匹配（2–${TABLE_MAX} 人），邮件通知`, `Groups of 2–${TABLE_MAX} form on Sunday ${pad(DRAW_HOUR)}:00, by email`)}</li>
-            <li>${T('午饭和咖啡每周各只会分到一组', 'At most one lunch, one coffee group a week')}</li>
+            <li>${T('每周最多分到一组午饭和一组咖啡', 'At most one lunch, one coffee group a week')}</li>
             <li>${T('仅限学校邮箱认证的用户', 'For school-email verified users only')}</li>
           </ul>
         </div>
