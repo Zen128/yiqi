@@ -98,6 +98,7 @@
     'Full 已满': 'Full',
     '“仅同性”需要先选择性别。': '“Same gender only” needs your gender first.',
     '请至少选一项。': 'Please pick at least one.',
+    '最多 100 个字。': 'At most 100 characters.',
     '留言太长了（最多 300 个字）。': 'That note is too long (300 characters at most).',
     '这次活动现在不能反馈。': 'Feedback is not open for this one right now.',
     '“仅同性”目前只适用于女/男。': '“Same gender only” is for female / male only for now.',
@@ -172,6 +173,7 @@
   const fetching = new Set();
   let openId = null;   // the activity whose sheet is open
   let arrive = null;   // "我到了" with its choices open: { id, color, spot }
+  let prefDraft = null; // a wish being typed under Preferences, not saved yet
   let feedbackAsked = false; // came in through the link in the "how was it?" email
 
   // The tab on screen survives a refresh (for this browser tab only); a new visit starts on the plaza.
@@ -815,9 +817,25 @@
           const on = !!me[key];
           return `<button class="repeat${on ? ' on' : ''}" aria-pressed="${on}" data-action="pref" data-key="${key}">${T(zh, en)}${on ? ' ✓' : ''}</button>`;
         }).join('')}</div>
-        <p class="prefs-note">${T('仅用于 Weekly，别人看不到。设置偏好后，组局成功的机会可能会变小。',
-          'Used for Weekly only; nobody else sees them. With a preference set, a group may be harder to form.')}</p>
+        <form class="prefs-form" id="pref-note-form" novalidate>
+          <input type="text" name="note" maxlength="100" value="${esc(prefDraft == null ? me.prefNote || '' : prefDraft)}" placeholder="${T('其他偏好，如：同专业优先', 'Other wishes, e.g. my field')}" aria-label="${T('Other wishes 其他偏好', 'Other wishes')}" autocomplete="off">
+          <button class="btn-join" type="submit">${T('保存', 'Save')}</button>
+        </form>
+        <p class="prefs-note">${T('仅用于 Weekly，别人看不到。上面两项一定会满足，但组局成功的机会可能会变小；写下的其他偏好会尽量考虑，不能保证。',
+          'Used for Weekly only; nobody else sees them. The two options are always kept, though a group may be harder to form; a written wish is considered where possible, with no guarantee.')}</p>
       </section>`;
+  }
+
+  // A wish in my own words. What is being typed survives the page redrawing itself (prefDraft).
+  function submitPrefNote(form) {
+    if (!me) return;
+    const note = form.elements.note.value.trim();
+    act(async () => {
+      await rpc('set_pref_note', { p_note: note });
+      prefDraft = null;
+      await sync();
+      toast(note ? T('已记下，会尽量考虑', 'Noted. We will do our best') : T('已清空', 'Cleared'));
+    });
   }
 
   // The headline stays on one line: phones use different fonts, so it is measured here
@@ -842,7 +860,13 @@
       }
       if (news) store.set('seen', [...seen].slice(-60));
     }
+    const typing = $('#pref-note-form input');
+    const caret = typing && document.activeElement === typing ? typing.selectionStart : null;
     $('#main').innerHTML = view === 'plaza' ? renderPlaza() : renderMine();
+    if (caret != null && $('#pref-note-form input')) { // the page redrew while a wish was being typed
+      $('#pref-note-form input').focus();
+      $('#pref-note-form input').setSelectionRange(caret, caret);
+    }
     fitHeadline();
     // A dot on the Mine tab: someone invited me, or there is someone I could meet again.
     const news = openMet().some(m => !seen.has(m.id)) || allActivities().some(a => a.invitedMe && !a.in);
@@ -1348,9 +1372,22 @@
     ],
   };
   // The university an address belongs to, by the same rule as the server ('' = none of ours).
+  // Swiss universities, universities of applied sciences and the ETH Domain's institutes: the
+  // same list as app.uni_of in server/schema.sql. Keep the two in step.
+  const UNIS = {
+    'ethz.ch': 'ETH', 'uzh.ch': 'UZH', 'epfl.ch': 'EPFL', 'unil.ch': 'UNIL',
+    'zhaw.ch': 'ZHAW', 'zhdk.ch': 'ZHdK', 'phzh.ch': 'PHZH',
+    'unibas.ch': 'UniBas', 'unibe.ch': 'UniBE', 'unige.ch': 'UNIGE', 'unisg.ch': 'HSG',
+    'unilu.ch': 'UniLU', 'unifr.ch': 'UniFR', 'unine.ch': 'UniNE', 'usi.ch': 'USI',
+    'fhnw.ch': 'FHNW', 'hslu.ch': 'HSLU', 'bfh.ch': 'BFH', 'ost.ch': 'OST', 'supsi.ch': 'SUPSI',
+    'hes-so.ch': 'HES-SO', 'heig-vd.ch': 'HEIG-VD', 'hesge.ch': 'HES-SO', 'ehl.ch': 'EHL',
+    'graduateinstitute.ch': 'IHEID',
+    'psi.ch': 'PSI', 'empa.ch': 'Empa', 'eawag.ch': 'Eawag', 'wsl.ch': 'WSL',
+  };
   function uniOfMail(email) {
-    const m = /@(?:[a-z0-9-]+\.)*(ethz|uzh|epfl|unil)\.ch$/.exec(String(email || '').trim().toLowerCase());
-    return m ? { ethz: 'ETH', uzh: 'UZH', epfl: 'EPFL', unil: 'UNIL' }[m[1]] : '';
+    const m = /^[^@\s]+@([a-z0-9.-]+)$/.exec(String(email || '').trim().toLowerCase());
+    const hit = m && Object.keys(UNIS).find(d => m[1] === d || m[1].endsWith('.' + d));
+    return hit ? UNIS[hit] : '';
   }
 
   // A list of our own, the same for the department and the gender (the phone's built-in one
@@ -2108,9 +2145,11 @@
     if (e.target.id === 'wish-form') submitWish(e.target);
     if (e.target.id === 'notify-form') submitNotify(e.target);
     if (e.target.id === 'feedback-form') submitFeedback(e.target);
+    if (e.target.id === 'pref-note-form') submitPrefNote(e.target);
   });
 
   document.addEventListener('input', e => {
+    if (e.target.name === 'note' && e.target.closest('#pref-note-form')) prefDraft = e.target.value;
     if (e.target.name === 'email' && e.target.closest('#signup-form')) followEmail(e.target);
   });
 
