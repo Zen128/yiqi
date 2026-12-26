@@ -877,7 +877,7 @@
           return `<button class="repeat${on ? ' on' : ''}" aria-pressed="${on}" data-action="pref" data-key="${key}">${T(zh, en)}${on ? ' ✓' : ''}</button>`;
         }).join('')}</div>
         <form class="prefs-form" id="pref-note-form" novalidate>
-          <input type="text" name="note" maxlength="100" value="${esc(prefDraft == null ? me.prefNote || '' : prefDraft)}" placeholder="${T('其他偏好，如：同专业优先', 'Other wishes, e.g. my field')}" aria-label="${T('Other wishes 其他偏好', 'Other wishes')}" autocomplete="off">
+          <input type="text" name="note" maxlength="100" value="${esc(prefDraft == null ? me.prefNote || '' : prefDraft)}" placeholder="${T('其他偏好，如：不同专业优先', 'Other wishes, e.g. other fields')}" aria-label="${T('Other wishes 其他偏好', 'Other wishes')}" autocomplete="off">
           <button class="btn-join" type="submit">${T('保存', 'Save')}</button>
         </form>
         <p class="prefs-note">${T('仅用于 Weekly，别人看不到。如果选择“至少三人”或“仅同性”，一定会满足，但组局成功的机会可能会变小；其他偏好会尽量考虑，不能保证。',
