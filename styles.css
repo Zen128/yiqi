@@ -435,6 +435,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .profile .link { flex: none; padding: 12px 0 12px 8px; }
 .profile-info strong { display: block; font-size: 16px; }
 .profile-info span { color: var(--muted); font-size: 13px; }
+.profile .profile-edit { padding: 6px 8px; margin: -6px 0; }
 .link { color: var(--muted); font-size: 13px; text-decoration: underline; }
 
 .avatar {

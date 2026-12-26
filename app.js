@@ -835,6 +835,7 @@
         <div class="profile-info">
           <strong>${esc(me.name)}${verifiedHTML(me)}</strong>
           <span>${esc(me.dept || me.email)}</span>
+          <button class="link profile-edit" data-action="profile">${T('编辑', 'Edit')}</button>
         </div>
         <button class="link" data-action="signout">${B('Sign out', '退出')}</button>
       </div>`;
@@ -1534,6 +1535,57 @@
       </form>`);
   }
 
+  // Change my nickname, department or gender. The email is the account itself and stays.
+  function openProfile() {
+    if (!me) return;
+    // a department typed freely earlier stays free text, so that saving does not drop it
+    const listed = DEPTS[me.uni] && (!me.dept || DEPTS[me.uni].some(([value]) => value === me.dept));
+    openSheet(`
+      <div class="sheet-head"><h2>${B('Profile', '我的资料')}</h2>${closeButton}</div>
+      <p class="sheet-sub">${T(`登录邮箱 ${esc(me.email)} 不能修改。`, `Your sign-in email ${esc(me.email)} cannot be changed.`)}</p>
+      <form id="profile-form" novalidate>
+        <label class="field"><span>${T('Nickname 昵称 · 见面时怎么叫你', 'Nickname · what to call you')}</span>
+          <input type="text" name="name" maxlength="20" autocomplete="nickname" value="${esc(me.name)}" required>
+        </label>
+        <div class="optional">
+          <span class="optional-tag">${B('Optional', '选填')}</span>
+          <div class="optional-row">
+            <div class="field"><span>${B('Department', '院系')}</span>
+              <div>${deptControl(listed ? me.uni : '', me.dept || '')}</div>
+            </div>
+            <div class="field"><span>${B('Gender', '性别')}</span>
+              ${pickHTML('gender', me.gender || '', genders(), 'Gender 性别')}
+            </div>
+          </div>
+        </div>
+        <p class="error" id="profile-error"></p>
+        <button class="btn" type="submit">${B('Save', '保存')}</button>
+      </form>`);
+  }
+
+  async function submitProfile(form) {
+    if (!me || busy) return;
+    const data = new FormData(form);
+    const name = data.get('name').trim();
+    const error = $('#profile-error');
+    if (!name) return void (error.textContent = T('请填写昵称。', 'Please enter a nickname.'));
+    busy = true;
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      await rpc('set_profile', { p_name: name, p_dept: (data.get('dept') || '').trim(), p_gender: data.get('gender') || '' });
+      await sync();
+      closeSheet();
+      toast(T('已保存', 'Saved'));
+    } catch (e) {
+      error.textContent = e.server ? e.message : trouble();
+      button.disabled = false;
+    } finally {
+      busy = false;
+    }
+  }
+
   function openVerify() {
     openSheet(`
       <div class="sheet-head"><h2>${B('Check your email', '查收验证码')}</h2>${closeButton}</div>
@@ -2170,6 +2222,7 @@
       case 'signup-back': { const filled = draft || {}; draft = null; openSignup(filled); break; }
       case 'resend': resendCode(); break;
       case 'signout': signOut(); break;
+      case 'profile': openProfile(); break;
       case 'delete-account': deleteAccount(); break;
       case 'retry': sync(); break;
       case 'notify-on': notifyOn(); break;
@@ -2202,6 +2255,7 @@
     e.preventDefault();
     if (e.target.id === 'signup-form') submitSignup(e.target);
     if (e.target.id === 'verify-form') submitVerify(e.target);
+    if (e.target.id === 'profile-form') submitProfile(e.target);
     if (e.target.id === 'create-form') submitCreate(e.target);
     if (e.target.id === 'chat-form') submitChat(e.target);
     if (e.target.id === 'wish-form') submitWish(e.target);
