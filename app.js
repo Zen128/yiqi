@@ -162,6 +162,9 @@
   const folded = new Set(getList('folded'));     // "Meet again" cards I folded away
   const seen = new Set(getList('seen'));         // "Meet again" cards I have looked at
   const announced = new Set(getList('tables'));  // tables I have already been told about
+  // Chats on this device, by activity: the last message I have seen, and the last one I was pinged about.
+  const read = (() => { const v = store.get('read', {}); return isRecord(v) ? v : {}; })();
+  const pinged = (() => { const v = store.get('pinged', {}); return isRecord(v) ? v : {}; })();
 
   // What the server last said (see public.state in server/schema.sql).
   let S = { me: null, activities: [], pool: {}, signups: [], standing: [], met: [], openWeek: null, drawAt: null, paused: [] };
@@ -318,6 +321,60 @@
     }
   }
 
+  // ---------- new chat messages ----------
+
+  // The chat of an activity I am in has a message from someone else that I have not seen.
+  // While its chat is open in front of me, nothing in it counts as unseen.
+  const chatOpen = id => openId === id && !document.hidden && backdrop.classList.contains('open') && !!$('#chat');
+  const unread = a => isRecord(a.lastMsg) && isIn(a) && a.lastMsg.id > (read[a.id] || 0) && !chatOpen(a.id);
+
+  // Remember a mark per activity, for the activities that still exist.
+  function keepMark(key, marks, id, value) {
+    if (!(value > (marks[id] || 0))) return false;
+    marks[id] = value;
+    const alive = new Set(allActivities().map(a => a.id));
+    for (const k of Object.keys(marks)) if (k !== id && !alive.has(k)) delete marks[k];
+    store.set(key, marks);
+    return true;
+  }
+
+  // Browser notifications work without extra machinery on computers only: phones need an
+  // installed app for them, so they are not offered there.
+  const onPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/i.test(navigator.platform || ''));
+  const notifyState = () => (!onPhone() && 'Notification' in window ? Notification.permission : 'off');
+  const canNotify = () => notifyState() === 'granted';
+
+  // The page is in the background: say once for each new message that it came.
+  function notifyChats() {
+    if (!document.hidden || !canNotify()) return;
+    for (const a of allActivities()) {
+      if (!unread(a) || !(a.lastMsg.id > (pinged[a.id] || 0))) continue;
+      keepMark('pinged', pinged, a.id, a.lastMsg.id);
+      try {
+        const note = new Notification(titleOf(a), {
+          body: `${a.lastMsg.name}：${a.lastMsg.text || (a.lastMsg.img ? T('[图片]', '[Photo]') : '')}`,
+          tag: 'yiqi-' + a.id,
+          icon: 'icon-192.png',
+        });
+        note.onclick = () => { window.focus(); note.close(); if (findActivity(a.id)) openDetail(a.id); };
+      } catch { /* this browser only shows notifications from an installed app */ }
+    }
+  }
+
+  function notifyOn() {
+    if (notifyState() !== 'default') return;
+    const done = state => {
+      const link = $('#chat-notify');
+      if (link && state !== 'default') link.remove();
+      if (state === 'granted') toast(T('已开启，页面在后台时会提醒新消息', 'On: you will hear about new messages while the page is in the background'));
+      else if (state === 'denied') toast(T('浏览器没有允许通知', 'The browser did not allow notifications'));
+    };
+    try {
+      const asked = Notification.requestPermission(done);
+      if (asked && asked.then) asked.then(done, () => {});
+    } catch { /* nothing to offer */ }
+  }
+
   // Ask the server for everything again; only the latest answer counts.
   let syncSeq = 0;
   async function sync() {
@@ -329,6 +386,7 @@
       offline = false;
       loaded = true;
       applyState(data, signedIn);
+      notifyChats();
     } catch {
       if (mine !== syncSeq) return;
       offline = true;
@@ -700,7 +758,7 @@
     const time = showDay ? `${fmtDay(d)} · ${fmtTime(d)}` : fmtTime(d);
     return `
       <article class="card" tabindex="0" data-action="open" data-id="${esc(a.id)}">
-        <div class="card-top">${tagHTML(a)}<span class="time">${time}</span></div>
+        <div class="card-top">${tagHTML(a)}${unread(a) ? `<span class="unread">${T('新消息', 'New message')}</span>` : ''}<span class="time">${time}</span></div>
         <h3>${esc(titleOf(a))}</h3>
         <p class="meta">📍 ${esc(placeOf(a))}</p>
         <div class="card-bottom">
@@ -868,8 +926,8 @@
       $('#pref-note-form input').setSelectionRange(caret, caret);
     }
     fitHeadline();
-    // A dot on the Mine tab: someone invited me, or there is someone I could meet again.
-    const news = openMet().some(m => !seen.has(m.id)) || allActivities().some(a => a.invitedMe && !a.in);
+    // A dot on the Mine tab: someone invited me, there is someone I could meet again, or a chat has news.
+    const news = openMet().some(m => !seen.has(m.id)) || allActivities().some(a => (a.invitedMe && !a.in) || unread(a));
     $('.tab[data-view="mine"]').classList.toggle('news', news);
     $('#city-chip').textContent = `${CITIES[city].label} ▾`;
     if ($('#lang-chip')) $('#lang-chip').textContent = T('EN', '中文');
@@ -1153,7 +1211,8 @@
         </label>
         <input type="text" name="text" maxlength="200" placeholder="${T('说一声，比如“我到了”', 'Say something, e.g. “I am here”')}" autocomplete="off" aria-label="Message 消息">
         <button class="btn-join" type="submit">${B('Send', '发送')}</button>
-      </form>`;
+      </form>
+      ${notifyState() === 'default' ? `<button class="link chat-notify" id="chat-notify" data-action="notify-on">${T('🔔 开启新消息通知', '🔔 Turn on message notifications')}</button>` : ''}`;
   }
 
   // Fetch the thread and show it, leaving whatever is being typed alone.
@@ -1166,6 +1225,8 @@
     const box = $('#chat');
     if (openId !== id || !box || !backdrop.classList.contains('open')) return;
     if (changed) box.innerHTML = chatBodyHTML(id);
+    // Everything in a chat that is open in front of me counts as seen.
+    if (!document.hidden && messages.length && keepMark('read', read, id, Number(messages[messages.length - 1].id))) render();
     loadPics();
     drawArrive();
     if (toEnd) sheet.scrollTop = sheet.scrollHeight;
@@ -1371,9 +1432,9 @@
       ['FBM', 'FBM · Biology and Medicine'],
     ],
   };
-  // The university an address belongs to, by the same rule as the server ('' = none of ours).
-  // Swiss universities, universities of applied sciences and the ETH Domain's institutes: the
-  // same list as app.uni_of in server/schema.sql. Keep the two in step.
+  // The Swiss school an address belongs to ('' = none of them). This only decides which
+  // department field the sign-up form shows; the badge itself comes from the server, whose
+  // list (app.unis in server/schema.sql) also covers major universities elsewhere in Europe.
   const UNIS = {
     'ethz.ch': 'ETH', 'uzh.ch': 'UZH', 'epfl.ch': 'EPFL', 'unil.ch': 'UNIL',
     'zhaw.ch': 'ZHAW', 'zhdk.ch': 'ZHdK', 'phzh.ch': 'PHZH',
@@ -2111,6 +2172,7 @@
       case 'signout': signOut(); break;
       case 'delete-account': deleteAccount(); break;
       case 'retry': sync(); break;
+      case 'notify-on': notifyOn(); break;
       case 'close': dismissSheet(); break;
       case 'draw-go': drawGo(el.dataset.do); break;
       case 'pic': if (el.getAttribute('src')) showPic(el.src); break;
@@ -2181,7 +2243,10 @@
 
   // Things change while the page stays open: others join, deadlines pass, tables form.
   // The sheet is left alone, so nothing being typed is lost; an open chat keeps up by itself.
-  setInterval(() => { if (!document.hidden && CFG.url) sync(); }, 30 * 1000);
+  // In the background the page keeps asking only when it may notify about a chat I am in.
+  setInterval(() => {
+    if (CFG.url && (!document.hidden || (canNotify() && allActivities().some(isIn)))) sync();
+  }, 30 * 1000);
   setInterval(() => {
     if (!document.hidden && openId && backdrop.classList.contains('open') && $('#chat')) loadThread(openId);
   }, 5 * 1000);

@@ -201,6 +201,25 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .tag-other { color: var(--other); background: var(--other-soft); }
 .tag-fdp { color: var(--accent); background: var(--accent-soft); }
 
+/* a chat with a message I have not seen */
+.unread {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.unread::before {
+  content: '';
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.chat-notify { display: block; margin: 10px 0 0; padding: 4px 0; font-size: 13px; color: var(--muted); }
+
 /* "算我一个" slots */
 .pool {
   margin: 16px 16px 0;
