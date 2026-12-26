@@ -880,8 +880,8 @@
           <input type="text" name="note" maxlength="100" value="${esc(prefDraft == null ? me.prefNote || '' : prefDraft)}" placeholder="${T('其他偏好，如：同专业优先', 'Other wishes, e.g. my field')}" aria-label="${T('Other wishes 其他偏好', 'Other wishes')}" autocomplete="off">
           <button class="btn-join" type="submit">${T('保存', 'Save')}</button>
         </form>
-        <p class="prefs-note">${T('仅用于 Weekly，别人看不到。上面两项一定会满足，但组局成功的机会可能会变小；写下的其他偏好会尽量考虑，不能保证。',
-          'Used for Weekly only; nobody else sees them. The two options are always kept, though a group may be harder to form; a written wish is considered where possible, with no guarantee.')}</p>
+        <p class="prefs-note">${T('仅用于 Weekly，别人看不到。“至少三人”和“仅同性”一定会满足，但组局成功的机会可能会变小；写下的其他偏好会尽量考虑，不能保证。',
+          'Used for Weekly only; nobody else sees them. “At least three” and “Same gender only” are always kept, though a group may be harder to form; a written wish is considered where possible, with no guarantee.')}</p>
       </section>`;
   }
 
