@@ -97,6 +97,9 @@
   const SERVER_EN = {
     'Full 已满': 'Full',
     '“仅同性”需要先选择性别。': '“Same gender only” needs your gender first.',
+    '请至少选一项。': 'Please pick at least one.',
+    '留言太长了（最多 300 个字）。': 'That note is too long (300 characters at most).',
+    '这次活动现在不能反馈。': 'Feedback is not open for this one right now.',
     '“仅同性”目前只适用于女/男。': '“Same gender only” is for female / male only for now.',
     '“仅同性”目前只适用于女/男，请先取消“仅同性”。': '“Same gender only” is for female / male only for now. Turn it off first.',
     '你们已经约过了。': 'You two already have a plan.',
@@ -168,6 +171,8 @@
   const pics = {};     // message id -> its picture (a data URL), fetched once
   const fetching = new Set();
   let openId = null;   // the activity whose sheet is open
+  let arrive = null;   // "我到了" with its choices open: { id, color, spot }
+  let feedbackAsked = false; // came in through the link in the "how was it?" email
 
   // The tab on screen survives a refresh (for this browser tab only); a new visit starts on the plaza.
   let view = (() => {
@@ -327,6 +332,7 @@
       offline = true;
     }
     render();
+    if (!offline) feedbackGo();
   }
 
   // Run one action against the server, then refresh. Refusals are shown as they come.
@@ -459,13 +465,97 @@
           ${control}
         </div>`;
     }).join('');
+    // A Weekly group: how did it go? (the same form the evening email links to)
+    const how = !m.matched || done ? '' : `<button class="link met-feedback" data-action="feedback" data-id="${esc(m.id)}">${m.feedback ? T('已反馈 ✓', 'Feedback sent ✓') : T('说说这次怎么样', 'How did it go?')}</button>`;
     return `
       <article class="card met${done ? ' folded' : ''}">
         <div class="card-top">${tagHTML(m)}<span class="time">${fmtDay(d)}</span></div>
         <h3>${esc(titleOf(m))}</h3>
         ${done ? '' : rows}
-        <button class="link met-hide" aria-expanded="${!done}" data-action="met-hide" data-id="${esc(m.id)}">${done ? T(`展开 · ${m.people.length} 人`, `Show · ${people(m.people.length)}`) : T('收起', 'Hide')}</button>
+        <div class="met-foot">${how}<button class="link met-hide" aria-expanded="${!done}" data-action="met-hide" data-id="${esc(m.id)}">${done ? T(`展开 · ${m.people.length} 人`, `Show · ${people(m.people.length)}`) : T('收起', 'Hide')}</button></div>
       </article>`;
+  }
+
+  // ---------- "今天的午饭怎么样？" ----------
+  // After a Weekly group, an email at 20:00 links here (?feedback=1): a short form, every part
+  // of it optional. It can also be opened from the group's card under "Meet again".
+  const MET_OPTS = [['all', '大家都到了', 'Everyone came'], ['some', '部分成员到了', 'Some of us came'],
+    ['none', '没有成功见面', 'We did not manage to meet'], ['absent', '我临时没能参加', 'I could not make it']];
+  const AGAIN_OPTS = [['yes', '愿意', 'Yes'], ['maybe', '看情况', 'Maybe'], ['no', '暂时不会', 'Not for now']];
+  const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+
+  // The group to ask about next: of the latest day with one still unanswered, the earliest.
+  function nextFeedback(day) {
+    const open = S.met.filter(m => m.matched && !m.feedback && (!day || sameDay(m.when, day)))
+      .sort((a, b) => new Date(a.when) - new Date(b.when));
+    return open.find(m => sameDay(m.when, open[open.length - 1].when)) || null;
+  }
+
+  function openFeedback(id) {
+    const m = S.met.find(x => x.id === id && x.matched);
+    if (!m || !me) return;
+    const d = new Date(m.when), f = m.feedback || {};
+    const coffee = m.slot === 'coffee';
+    const what = coffee ? T('咖啡', 'coffee') : T('午饭', 'lunch');
+    const title = sameDay(d, Date.now()) ? T(`今天的${what}怎么样？`, `How was today's ${what}?`)
+      : T(`${mmdd(d)}的${what}怎么样？`, `How was the ${what} on ${mmdd(d)}?`);
+    const hope = coffee ? T('希望你度过了一段愉快的咖啡时间。', 'We hope you had a good coffee break.')
+      : T('希望你度过了一段愉快的午休时间。', 'We hope you had a good lunch break.');
+    const opts = (name, list, now) => list.map(([value, zh, en]) => `
+            <label class="opt"><input type="radio" name="${name}" value="${value}"${now === value ? ' checked' : ''}><span>${T(zh, en)}</span></label>`).join('');
+    openSheet(`
+      <div class="sheet-head"><h2>${title}</h2>${closeButton}</div>
+      <p class="sheet-sub">${hope}</p>
+      <form id="feedback-form" data-id="${esc(m.id)}" novalidate>
+        <div class="opts" role="radiogroup" aria-label="${T('你们顺利见面了吗？', 'Did you meet up all right?')}">
+          <p class="opts-q">${T('你们顺利见面了吗？', 'Did you meet up all right?')}</p>${opts('met', MET_OPTS, f.met)}
+        </div>
+        <div class="opts inline" role="radiogroup" aria-label="${T('下次还愿意参加吗？', 'Would you join again?')}">
+          <p class="opts-q">${T('下次还愿意参加吗？', 'Would you join again?')}</p>${opts('again', AGAIN_OPTS, f.again)}
+        </div>
+        <label class="field"><span>${T('还有什么想说的吗？（选填）', 'Anything else? (optional)')}</span>
+          <textarea name="note" maxlength="300" rows="3" placeholder="${T('比如：地点不好找、时间太赶、聊得很开心…', 'e.g. hard to find the place, too rushed, great chat…')}">${esc(f.note || '')}</textarea>
+        </label>
+        <p class="error" id="feedback-error"></p>
+        <button class="btn" type="submit">${T('提交', 'Send')}</button>
+      </form>`);
+  }
+
+  function submitFeedback(form) {
+    const id = form.dataset.id;
+    const met = form.elements.met.value || null, again = form.elements.again.value || null;
+    const note = form.elements.note.value.trim();
+    const error = $('#feedback-error');
+    if (!met && !again && !note) return void (error.textContent = T('请至少选一项。', 'Please pick at least one.'));
+    error.textContent = '';
+    const entry = S.met.find(m => m.id === id);
+    act(async () => {
+      await rpc('give_feedback', { p_activity: id, p_met: met, p_again: again, p_note: note });
+      await sync();
+      closeSheet();
+      toast(T('收到了，谢谢你！', 'Got it, thank you!'));
+      const next = entry && nextFeedback(entry.when); // lunch and coffee on the same day: the other one too
+      if (next) openFeedback(next.id);
+    });
+  }
+
+  // The link in the email: straight to Mine, and to the form once the first answer from the
+  // server is in (after signing in, if this browser is not).
+  function feedbackStart() {
+    if (!new URLSearchParams(location.search).has('feedback')) return;
+    history.replaceState(null, '', location.pathname);
+    feedbackAsked = true;
+    view = 'mine';
+  }
+  function feedbackGo() {
+    if (!feedbackAsked || !loaded) return;
+    feedbackAsked = false;
+    requireMe(() => {
+      const m = nextFeedback();
+      if (m) return openFeedback(m.id);
+      toast(S.met.some(x => x.matched && x.feedback) ? T('已经反馈过了，谢谢你！', 'You already answered. Thank you!')
+        : T('现在没有需要反馈的组局', 'Nothing to give feedback on right now'));
+    });
   }
 
   function againHTML() {
@@ -798,6 +888,7 @@
     pending = null;
     draft = null;
     asking = null;
+    arrive = null;
     wanted = null;
     closeSheet();
   }
@@ -829,6 +920,7 @@
   function openDetail(id) {
     const a = findActivity(id);
     if (!a) return closeSheet();
+    if (arrive && arrive.id !== id) arrive = null;
     const d = new Date(a.when);
     const free = freeFor(a);
     const inIt = isIn(a);
@@ -963,10 +1055,73 @@
     return !!viewer;
   }
 
+  // "我到了": from ten minutes before an activity until an hour after it began, the chat offers
+  // a button for it. The colour of my top and where I stand can go with it (both optional), so
+  // that people find each other. It is sent as an ordinary message.
+  const ARRIVE_FROM = 10 * 60 * 1000;
+  const COLORS = [['黑', 'black', '#2A2521'], ['白', 'white', '#FFFFFF'], ['灰', 'grey', '#9B9590'], ['蓝', 'blue', '#3F6FD8'],
+    ['红', 'red', '#D9482B'], ['绿', 'green', '#4C9A5F'], ['黄', 'yellow', '#E9C440'], ['棕', 'brown', '#8B5E3C'],
+    ['粉', 'pink', '#F2A7BC'], ['紫', 'purple', '#8E6BBF']];
+  const SPOTS = [['门口左侧', 'left of the entrance'], ['门口正前方', 'right in front of the entrance'],
+    ['门口右侧', 'right of the entrance'], ['已经在里面', 'already inside']];
+
+  function arriveState(a) {
+    const until = new Date(a.when).getTime() - Date.now();
+    const said = threads[a.id];
+    if (!me || !said || until > ARRIVE_FROM || until <= -OVER_MS) return 'off';
+    if (said.some(m => m.me && /^(我到了|I am here)/.test(m.text || ''))) return 'off'; // said already
+    return arrive && arrive.id === a.id ? 'open' : 'ask';
+  }
+
+  function arriveHTML(a) {
+    const state = arriveState(a);
+    if (state === 'off') return '';
+    if (state === 'ask') return `<button class="btn-join arrive-btn" data-action="arrive" data-id="${esc(a.id)}">${T('我到了', 'I am here')}</button>`;
+    const chip = (kind, i, label, dot = '') => `<button type="button" class="chip${arrive[kind] === i ? ' on' : ''}" aria-pressed="${arrive[kind] === i}" data-action="arrive-pick" data-kind="${kind}" data-value="${i}">${dot}${label}</button>`;
+    return `
+      <div class="arrive-panel">
+        <p class="arrive-label">${T('上衣颜色', 'My top')} <small>${T('选填', 'optional')}</small></p>
+        <div class="arrive-chips">${COLORS.map(([zh, en, hex], i) => chip('color', i, T(zh, en), `<i class="swatch" style="background:${hex}"></i>`)).join('')}</div>
+        <p class="arrive-label">${T('我的位置', 'Where I am')} <small>${T('选填', 'optional')}</small></p>
+        <div class="arrive-chips">${SPOTS.map(([zh, en], i) => chip('spot', i, T(zh, en))).join('')}</div>
+        <button class="btn" data-action="arrive-send">${T('发送“我到了”', 'Send “I am here”')}</button>
+      </div>`;
+  }
+
+  // Keep the button in step with the clock and the thread; leave an open panel alone.
+  function drawArrive(force) {
+    const box = $('#arrive');
+    if (!box) return;
+    const a = findActivity(box.dataset.id);
+    const state = a ? arriveState(a) : 'off';
+    if (!force && box.dataset.state === state) return;
+    box.dataset.state = state;
+    box.innerHTML = a ? arriveHTML(a) : '';
+  }
+
+  function pickArrive(kind, value) {
+    if (!arrive || !['color', 'spot'].includes(kind)) return;
+    arrive[kind] = arrive[kind] === value ? null : value; // a second tap takes it back
+    drawArrive(true);
+  }
+
+  function sendArrive() {
+    if (!arrive || !me) return;
+    const id = arrive.id;
+    const color = arrive.color == null ? null : COLORS[arrive.color], spot = arrive.spot == null ? null : SPOTS[arrive.spot];
+    const text = [T('我到了', 'I am here'), color && T(`${color[0]}色上衣`, `${color[1]} top`), spot && T(spot[0], spot[1])].filter(Boolean).join(' · ');
+    act(async () => {
+      await rpc('say', { p_id: id, p_text: text });
+      arrive = null;
+      await loadThread(id, true);
+    });
+  }
+
   function chatHTML(a) {
     return `
       <p class="section-label">${T('Chat 临时聊天 · 活动结束后消失', 'Chat · disappears after the activity')}</p>
       <div class="chat" id="chat">${chatBodyHTML(a.id)}</div>
+      <div class="arrive" id="arrive" data-id="${esc(a.id)}" data-state="${arriveState(a)}">${arriveHTML(a)}</div>
       <form class="chat-form" id="chat-form" data-id="${esc(a.id)}">
         <label class="chat-pic" aria-label="Photo 发图片">
           <input type="file" name="pic" accept="image/*" hidden>
@@ -988,6 +1143,7 @@
     if (openId !== id || !box || !backdrop.classList.contains('open')) return;
     if (changed) box.innerHTML = chatBodyHTML(id);
     loadPics();
+    drawArrive();
     if (toEnd) sheet.scrollTop = sheet.scrollHeight;
   }
 
@@ -1931,6 +2087,10 @@
       case 'again': pickAgain(id, key); break;
       case 'invite': openCreate(findMet(id, key)); break;
       case 'met-hide': hideMet(id); break;
+      case 'feedback': openFeedback(id); break;
+      case 'arrive': arrive = { id, color: null, spot: null }; drawArrive(true); sheet.scrollTop = sheet.scrollHeight; break;
+      case 'arrive-pick': pickArrive(el.dataset.kind, Number(el.dataset.value)); break;
+      case 'arrive-send': sendArrive(); break;
     }
   });
 
@@ -1947,6 +2107,7 @@
     if (e.target.id === 'chat-form') submitChat(e.target);
     if (e.target.id === 'wish-form') submitWish(e.target);
     if (e.target.id === 'notify-form') submitNotify(e.target);
+    if (e.target.id === 'feedback-form') submitFeedback(e.target);
   });
 
   document.addEventListener('input', e => {
@@ -1974,6 +2135,7 @@
 
   // ---------- start ----------
 
+  if (CFG.url && CFG.key) feedbackStart();
   render();
   if (CFG.url && CFG.key) sync(); else { offline = true; render(); }
   if (CFG.url && CFG.key) drawStart();
